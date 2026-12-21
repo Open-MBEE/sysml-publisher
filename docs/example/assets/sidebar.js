@@ -144,6 +144,12 @@
         element: nav.querySelector(".sidebar-wb"),
         header: false,
         quicksearch: false,
+        // The tree's row pitch, 15% looser than the widget's 22px (SB-6).
+        // The option, not the CSS variable: the widget's scroll math
+        // steps by this number, and only when it differs from 22 does it
+        // write --wb-row-outer/inner-height itself — outer 25.3px, inner
+        // 23.3px, the padding 1px each side.
+        rowHeightPx: 25.3,
         // Only the icons the model asked for, as the markup the site
         // draws them with everywhere else (SB-7, SB-8) — a span of the
         // icon's classes, with the glyph in its font, and the colour
