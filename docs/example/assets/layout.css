@@ -43,6 +43,8 @@
   align-self: start;
   max-height: 100vh;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding: 1rem 1rem 1rem 0;
   border-right: 1px solid #e7e7e9;
   font-family: "Open Sans", "DejaVu Sans", sans-serif;
@@ -86,7 +88,25 @@
 .sidebar-hidden .sidebar-resize { display: none; }
 .sidebar-hidden { scrollbar-gutter: stable; }
 .sidebar ul { list-style: none; margin: 0; padding-left: 1rem; }
-.sidebar > nav > ul { padding-left: 0; }
+.sidebar-tree > ul { padding-left: 0; }
+/* The page tree's two forms (SB-6, SB-10): .sidebar-tree carries the
+   server's <details> markup — a page without the script keeps it — and
+   .sidebar-wb is the Wunderbaum widget's, built over the page's data
+   when the script runs; then the markup is removed. Either fills the
+   rest of the sidebar's height and scrolls on its own, so the tree
+   scrolls and the site title and the filter box stay. */
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.sidebar-tree,
+.sidebar-wb {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
 /* A page's icon (SB-7): before its title, in the icon font, or the fallback
    glyph in the platform's emoji font. The colour and font family the model
    names come as the span's style attribute. */
@@ -146,6 +166,41 @@
   color: rgba(0, 0, 0, .85);
 }
 .sidebar .empty > a { color: rgba(0, 0, 0, .6); }
+/* The tree widget (SB-6, SB-10): the site's take on the widget's own
+   stylesheet — its frame and fonts off, the rows the sidebar's own, an
+   empty ancestor's link grey, the current page's row marked. */
+.sidebar .wunderbaum {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  --wb-node-text-color: rgba(0, 0, 0, .85);
+  --wb-alternate-row-color: transparent;
+}
+.sidebar .wunderbaum .wb-row.empty span.wb-title a { color: rgba(0, 0, 0, .6); }
+.sidebar .wunderbaum .wb-row.wb-active { background: rgba(0, 0, 0, .06); }
+/* The filter box (SB-10): the widget's input, wired to the tree — what
+   does not match the typed text is hidden, the ancestors of the matches
+   stay, the matches are highlighted. A page whose script does not run
+   has no widget, so the box stays hidden. */
+.sidebar-filter { display: none; }
+.sidebar-js .sidebar-filter {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 .5rem;
+  padding: .1rem .4rem;
+  font: inherit;
+  color: inherit;
+  border: 1px solid #e7e7e9;
+  border-radius: 3px;
+  background: transparent;
+}
+.sidebar-js .sidebar-filter:focus { border-color: #b9b9bf; outline: none; }
 /* The page's copyright (PG-12): fixed to the viewport's bottom right,
    semi-transparent, small — present, never competing with the page.
    pointer-events none: it never intercepts a click meant for what is

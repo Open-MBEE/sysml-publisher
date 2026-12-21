@@ -380,6 +380,81 @@ module SysmlPublisher
                       'class="sidebar-resize"')
     end
 
+    # SB-6, SB-10: the page carries its tree as data for the browser's
+    # tree widget beside the markup, the filter input for it (hidden
+    # without the script), and the widget's script and stylesheet; the
+    # widget's files go with every site — the tree is on every page.
+    def test_the_page_carries_the_tree_data_and_the_widget
+      s = render_fixture("smoke")
+      assert_contains(s, "Model/aaaa/index.html",
+                      %(<input class="sidebar-filter" type="search" placeholder="Filter…" aria-label="Filter the page tree">),
+                      %(<script type="application/json" id="sysml-tree-data">),
+                      %(<script src="../../assets/wunderbaum.umd.min.js" defer></script>),
+                      %(<link rel="stylesheet" href="../../assets/wunderbaum.css">))
+      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE].each do |name|
+        assert s.files.key?("assets/#{name}"), "assets/#{name} is not shipped"
+      end
+      css = s.files["assets/layout.css"]
+      assert_includes css, ".sidebar-js .sidebar-filter"
+      js = s.files["assets/sidebar.js"]
+      assert_includes js, "new mar10.Wunderbaum"
+      assert_includes js, "isFilterActive"
+    end
+
+    # SB-1..3, SB-6: the tree data is the markup's same items — the
+    # title (plain text: the browser writes it as text, so it arrives
+    # unescaped), the item's site path as key — the state the browser
+    # remembers the branches by — the page's link, the current page
+    # marked, the server default open on the current page's path — and
+    # an empty ancestor carries the empty class the markup's li does.
+    def test_the_tree_data_describes_the_tree
+      s = render_fixture("smoke")
+      doc = JSON.parse(tree_data_of(s, "Model/aaaa/index.html"))
+      model = doc.find { |n| n["key"] == "Model" }
+      assert_equal "Model", model["title"]
+      assert model["expanded"]
+      assert_equal "empty", model["classes"]
+      refute model["active"]
+      aaaa = model["children"].find { |n| n["key"] == "Model/aaaa" }
+      assert_equal "Element: aaaa", aaaa["title"]
+      assert aaaa["active"]
+      assert_equal "index.html", aaaa["href"]
+      refute aaaa.key?("expanded") # a leaf is no branch of its own
+    end
+
+    # A title's `<` is escaped as \u003c in the JSON document, so a
+    # title cannot end the script element the data is read from; the
+    # parsed title is the title's plain text.
+    def test_the_tree_data_escapes_lt_and_unescapes_the_title
+      File.write(File.join(@dir, "lt.sysml"), <<~'SYSML')
+        package LT {
+          part def W {
+            rep language "adoc" /* = A<B & C
+            Wheels.
+            */
+          }
+        }
+      SYSML
+      publish
+      json = tree_data_text(File.read(File.join(@out, "LT", "W", "index.html")))
+      assert_includes json, '\u003c'
+      w = tree_data_nodes(JSON.parse(json)).find { |n| n["key"] == "LT/W" }
+      assert_equal "A<B & C", w["title"]
+    end
+
+    # tree_data_nodes is a tree data document's nodes, depth first.
+    def tree_data_nodes(doc)
+      doc.flat_map { |n| [n, *tree_data_nodes(n.fetch("children", []))] }
+    end
+
+    def tree_data_of(s, file)
+      tree_data_text(s.files.fetch(file))
+    end
+
+    def tree_data_text(page)
+      page[/id="sysml-tree-data">(.*?)<\/script>/m, 1]
+    end
+
     # SB-7, SB-8: the sidebar shows a page's Publisher icon before its
     # title — the ligature name in the font the model named, with its
     # colour, or the fallback glyph — and the icon fonts, with their

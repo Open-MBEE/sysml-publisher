@@ -94,8 +94,12 @@ lib/sysml_publisher/
   templates/page.html.erb   the page template (ERB)
   assets/                   asciidoctor.css (Asciidoctor default, MIT), layout.css,
                             sort.js (table sorting in the browser, SB-4),
-                            sidebar.js (sidebar resizing, SB-5; collapsible
-                            branches remembered, SB-6),
+                            sidebar.js (sidebar resizing, SB-5; the page tree as
+                            the Wunderbaum widget, SB-6; the filter box, SB-10),
+                            wunderbaum.umd.min.js + .css + .LICENSE (the
+                            Wunderbaum tree widget, MIT, v0.15.0; SB-6, SB-10;
+                            written with the site always — the tree is on every
+                            page),
                             mermaid.min.js (Mermaid 12, MIT; MC-25; written with the site
                             only when a page shows a figure),
                             material-icons.woff2 + .LICENSE (Material Icons, Apache 2.0;
@@ -318,7 +322,9 @@ take the same converted pages: `render.rb` converts and titles,
 `Site.render(tree:, logger:, views:, options:)` is `Render.tree` then
 `Site.new`; it is what the CLI calls. `Site.new(result, options{title:,
 base_url:})` lays the result out: `page.html.erb` for every page and the
-landing page, with the sidebar built from the tree, the stylesheets and
+landing page, with the sidebar built from the tree — its markup and,
+beside it, the same items as data for the browser's tree widget (SB-6,
+SB-10) —, the stylesheets and
 the marker. `options.title` is the site's title (CFG-4; default
 `LandingTitle`), `options.base_url` gives every page a canonical link
 (CFG-5; the pages' links stay relative). Asciidoctor output is trusted
@@ -340,6 +346,18 @@ unescaped.
   preview: a live preview in an editor reads it after every `site
   published` record, never caches.
 
+- **The sidebar's two forms** (SB-6, SB-10): every page carries the
+  server's tree markup (`<details data-branch>` branches, SB-1..3) and,
+  beside it, the same items as a JSON document (`#sysml-tree-data`) —
+  title (plain text; `<` escaped as `\u003c`, so a title cannot end the
+  script element), the item's site path as key, the page's link, an
+  `active` flag on the current page's item, the icon's glyph, class and
+  style, and `expanded` on the current page's path. `sidebar.js` builds
+  the Wunderbaum widget (v0.15.0, vendored) over the data and removes
+  the markup when it runs; without the script the markup is the
+  sidebar. The branches' open states are remembered in the browser
+  keyed by the site path, never written while a filter is applied; the
+  filter box (SB-10) is the widget's own, hidden without the script.
 - A sidebar item shows its page's icon before the title (SB-7, SB-8): a
   span of class `icon icon-font` for Material Icons or another font the
   model named, `icon icon-symbols` for Material Symbols, or

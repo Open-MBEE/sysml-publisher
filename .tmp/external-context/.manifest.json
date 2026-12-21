@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "last_updated": "2026-12-21T00:00:00Z",
+  "libraries": {
+    "wunderbaum": {
+      "files": [
+        { "filename": "overview-distribution.md", "topic": "version, UMD build, plain-global loading, license", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Official docs + GitHub releases + jsDelivr API + raw LICENSE" },
+        { "filename": "source-data-format.md", "topic": "init from nested data, node fields, expanded", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Official user guide + WbNodeData API + src/wb_node.ts" },
+        { "filename": "links-and-activation.md", "topic": "links (no built-in href/anchor), activate/beforeActivate, navigation", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Official user guide + API docs + wb_node.ts" },
+        { "filename": "filter.md", "topic": "filter options, modes dim/hide/mark, connect input, clearFilter, badges", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Official user guide + FilterOptionsType/FilterNodesOptions/FilterConnectType API" },
+        { "filename": "styling.md", "topic": "wunderbaum.css, CSS variables, node classes, iconMap/Material Icons", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Official user guide (styling, render)" },
+        { "filename": "state-persistence.md", "topic": "no built-in persistence; getState/setState/reload experimental; expand-event wiring", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Migration page + CHANGELOG + TreeStateDefinition/GetStateOptions API" },
+        { "filename": "minimal-example.md", "topic": "combined working example: data + filter-connect + links + active styling + localStorage state", "tech_stack": "vanilla JS static site", "fetched": "2026-12-21T00:00:00Z", "source": "Synthesized from fetched official docs" }
+      ]
+    }
+  }
+}

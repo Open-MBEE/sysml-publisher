@@ -1,6 +1,7 @@
 # Copyright 2026 Petr Mukhachev
 # SPDX-License-Identifier: MIT
 
+require "cgi"
 require "erb"
 require "fileutils"
 require "json"
@@ -117,6 +118,11 @@ module SysmlPublisher
       %w[asciidoctor.css layout.css sort.js sidebar.js].each do |name|
         s.files["assets/#{name}"] = File.read(File.join(assets, name))
       end
+      # The tree widget (SB-6, SB-10) goes with the site always: the tree
+      # is on every page (SB-1). Its licence sits beside it.
+      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE].each do |name|
+        s.files["assets/#{name}"] = File.read(File.join(assets, name))
+      end
       # The mermaid.js asset goes with the site only when a page shows a
       # figure (MC-25); a site without figures carries no megabytes.
       s.files["assets/mermaid.min.js"] = File.read(File.join(assets, "mermaid.min.js")) if l.mermaid
@@ -222,6 +228,7 @@ module SysmlPublisher
         v[:current_attr] = n.equal?(root) ? ' aria-current="page"' : ""
         v[:site_title] = escape(@title)
         v[:nav_html] = nav(n, on_path, root.children)
+        v[:tree_data_json] = tree_data_json(n, on_path, root.children)
         if n.equal?(root)
           t = Render::Title.plain(@title)
           v[:title_html] = t.html
@@ -313,6 +320,45 @@ module SysmlPublisher
         end
         out << "</ul>\n"
         out
+      end
+
+      # tree_data is the sidebar tree as data for the browser's tree
+      # widget (SB-6, SB-10): the same items nav draws, one object per
+      # item — the title, the item's site path as the key the branch
+      # state is remembered by, the page link, whether it marks the
+      # current page, and its icon (SB-7, SB-8) — nested as the tree is,
+      # with the server default open on the current page's path. The
+      # widget's own fields (title, key, expanded, classes) carry the
+      # tree's shape; the rest are the item's payload, which the widget
+      # keeps as the node's data. A title is the title's plain text: the
+      # browser writes it as text, so it arrives unescaped.
+      def tree_data(current, on_path, nodes)
+        nodes.map do |c|
+          pg = @pages[c]
+          d = { title: pg ? CGI.unescapeHTML(pg.title.text) : "",
+                key: c.dir,
+                href: Tree::Tree.href(current, c),
+                active: c.equal?(current) }
+          d[:classes] = "empty" unless c.documented?
+          if c.icon
+            d[:glyph] = c.icon.glyph
+            d[:iconClass] = self.class.icon_class(c.icon)
+            style = self.class.icon_style(c.icon)
+            d[:iconStyle] = style unless style.empty?
+          end
+          unless c.children.empty?
+            d[:expanded] = true if on_path[c]
+            d[:children] = tree_data(current, on_path, c.children)
+          end
+          d
+        end
+      end
+
+      # tree_data_json is the tree data as one JSON document for a
+      # script element: `<` is escaped as \u003c, so a title cannot end
+      # the element the document is read from.
+      def tree_data_json(current, on_path, nodes)
+        JSON.generate(tree_data(current, on_path, nodes)).gsub("<", '\u003c')
       end
 
       # anchor is one sidebar item's link, its icon and title inside. The

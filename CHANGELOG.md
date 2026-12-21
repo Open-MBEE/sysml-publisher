@@ -2,7 +2,22 @@
 
 ## Unreleased
 
+### Added
+- A filter box on the sidebar (SB-10): what you type narrows the page
+  tree to the items whose title contains it — case-insensitively —
+  with the ancestors of the matches kept and the matches highlighted;
+  the box emptied shows the whole tree again. The box is the tree
+  widget's filter, wired to it, and is not there while the page's
+  script does not run.
+
 ### Changed
+- The sidebar's page tree is the Wunderbaum widget's (v0.15.0, MIT,
+  vendored into the site's assets) when the page's script runs: the
+  same items the server's markup carries, with the branches collapsible
+  and their open states remembered as before (SB-6), the whole tree
+  with the current page marked (SB-1..3), the pages' icons (SB-7, SB-8)
+  and real links (SB-2) unchanged. Without the script the server's
+  markup itself is the sidebar, as it was.
 - The metadata table (sysml-metadata-table, MC-13) shows the metadata the
   element inherits too: the element's own usages of the named def first,
   then the ones it inherits — the usages of its supertypes, nearest first,

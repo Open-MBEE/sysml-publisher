@@ -434,10 +434,13 @@ site/
 │       ├── missionDistance/index.html
 │       └── rechargeTime/index.html
 ├── assets/                         asciidoctor.css, layout.css, sidebar.js,
-│                                   sort.js, mermaid.min.js when a page
-│                                   shows a figure, and Material Icons' and
-│                                   Material Symbols' fonts (with licences)
-│                                   when a page shows an icon in them
+│                                   sort.js, the Wunderbaum tree widget
+│                                   (wunderbaum.umd.min.js, wunderbaum.css,
+│                                   wunderbaum.LICENSE), mermaid.min.js when a
+│                                   page shows a figure, and Material Icons'
+│                                   and Material Symbols' fonts (with
+│                                   licences) when a page shows an icon in
+│                                   them
 └── .sysml-publish                  marker: this folder was written by the tool
 ```
 
@@ -451,7 +454,10 @@ site/
   sync a document with its page.
 - Every page has the whole tree as a sidebar on the left, with the current
   page marked; items with children are collapsible, and the browser
-  remembers which ones you opened.
+  remembers which ones you opened. A filter box on the sidebar (SB-10)
+  narrows the tree to the items whose title contains what you type, with
+  the ancestors of the matches kept. Without JavaScript, the tree is the
+  page's own markup and the filter box is not there.
 - An element can give its page an icon in the sidebar with the `@Publisher`
   metadata (`icon = "settings"`, `iconColor = "#0f62fe"`), and the elements
   that specialize it show the same icon; the site carries the Material Icons

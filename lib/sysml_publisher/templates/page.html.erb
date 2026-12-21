@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <%= v[:canonical_link] %><title><%= v[:title_tab] %></title>
 <link rel="stylesheet" href="<%= v[:assets_href] %>asciidoctor.css">
+<link rel="stylesheet" href="<%= v[:assets_href] %>wunderbaum.css">
 <link rel="stylesheet" href="<%= v[:assets_href] %>layout.css">
 <script src="<%= v[:assets_href] %>sort.js" defer></script>
+<script src="<%= v[:assets_href] %>wunderbaum.umd.min.js" defer></script>
 <script src="<%= v[:assets_href] %>sidebar.js" defer></script>
 <%= v[:mermaid_script] %></head>
 <body class="article">
@@ -15,7 +17,12 @@
 <button class="sidebar-hide" aria-label="Hide the sidebar" title="Hide the sidebar">&#x2039;</button>
 <nav>
 <a class="home" href="<%= v[:home_href] %>"<%= v[:current_attr] %>><%= v[:site_title] %></a>
+<input class="sidebar-filter" type="search" placeholder="Filter…" aria-label="Filter the page tree">
+<div class="sidebar-tree">
 <%= v[:nav_html] %>
+<script type="application/json" id="sysml-tree-data"><%= v[:tree_data_json] %></script>
+</div>
+<div class="sidebar-wb"></div>
 </nav>
 </aside>
 <button class="sidebar-show" aria-label="Show the sidebar" title="Show the sidebar">&#x203A;</button>

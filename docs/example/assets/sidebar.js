@@ -2,14 +2,15 @@
 //
 // Resizing the sidebar (SB-5): dragging the .sidebar-resize strip changes the
 // sidebar's width for the page; the width is remembered in the browser and
-// applied on every page of the site. The sidebar tree's collapsible branches
-// (SB-6): a branch's open state is remembered the same way, the user's own
-// choice overriding the server default (the current page's path open) on
-// every page of the site. Hiding the sidebar (SB-9): a button on the sidebar
-// hides it, a button at the page's left edge shows it again, and the choice
-// is remembered the same way. Progressive enhancement like the table
-// sorting (SB-4): a page whose script does not run keeps the default width
-// and the server's open branches, and the strip, inert, changes nothing.
+// applied on every page of the site. The sidebar's page tree (SB-1..3): the
+// server's markup is the page's own answer, and the Wunderbaum widget builds
+// the same items over the data the page carries, with the collapsible
+// branches (SB-6) remembered the width is and the filter box live (SB-10).
+// Hiding the sidebar (SB-9): a button on the sidebar hides it, a button at
+// the page's left edge shows it again, and the choice is remembered the same
+// way. Progressive enhancement like the table sorting (SB-4): a page whose
+// script does not run keeps the default width, the server's open branches,
+// and the markup itself, and the strip, inert, changes nothing.
 (function () {
   "use strict";
 
@@ -110,10 +111,19 @@
     e.preventDefault();
   });
 
-  // The collapsible branches (SB-6). The user's choices are a sparse map by
-  // branch; a branch the user never toggled keeps the server default, open
-  // when it holds the current page's path. A browser that keeps nothing
-  // keeps the defaults.
+  // The collapsible branches (SB-6) and the filter box (SB-10). The
+  // server's markup — the <details> tree in .sidebar-tree — is the
+  // page's own answer; when the widget's file runs, it builds the same
+  // items the page carries as data (SB-1..3), and the markup is
+  // removed: the branches answer the keyboard, and the filter input
+  // goes live — the items that do not match what the user typed are
+  // removed, the ancestors of the matches stay, the matches are
+  // highlighted (SB-10). The open states are remembered the width is,
+  // keyed by the item's site path, the user's own choice over the
+  // server default (the current page's path open); never while a
+  // filter is applied — the widget expands what the matches need, and
+  // that is not the user's choice. Without the script (or the widget's
+  // file) the markup itself is the sidebar.
   if (!nav) return;
   var saved = {};
   try {
@@ -121,19 +131,69 @@
     if (raw && typeof raw === "object") saved = raw;
   } catch (e) {}
 
-  var branches = nav.querySelectorAll("details[data-branch]");
-  for (var i = 0; i < branches.length; i++) {
-    var key = branches[i].getAttribute("data-branch");
-    if (key in saved) branches[i].open = !!saved[key];
+  var box = nav.querySelector(".sidebar-tree");
+  var dataEl = document.getElementById("sysml-tree-data");
+  var filterInput = nav.querySelector(".sidebar-filter");
+  if (box && dataEl && filterInput && window.mar10 &&
+      typeof mar10.Wunderbaum === "function") {
+    var data;
+    try { data = JSON.parse(dataEl.textContent); } catch (e) { data = null; }
+    if (data) {
+      root.classList.add("sidebar-js");
+      var widget = new mar10.Wunderbaum({
+        element: nav.querySelector(".sidebar-wb"),
+        header: false,
+        quicksearch: false,
+        // Only the icons the model asked for: a branch the model gave
+        // no glyph keeps the expander chevron alone, no folder (SB-7).
+        icon: function (e) {
+          return e.node.data.glyph || false;
+        },
+        source: data,
+        filter: {
+          mode: "hide",
+          autoExpand: true,
+          highlight: true,
+          connect: { inputElem: filterInput },
+        },
+        // The item's link (SB-2) and icon (SB-7, SB-8): a real anchor —
+        // middle-click and Ctrl-click work as on any link — with
+        // aria-current on the current page's (SB-3), and the icon span
+        // the model asked for before the title.
+        render: function (e) {
+          var d = e.node.data;
+          var a = document.createElement("a");
+          a.href = d.href;
+          if (d.active) a.setAttribute("aria-current", "page");
+          a.textContent = e.node.title;
+          var title = e.nodeElem.querySelector("span.wb-title");
+          if (title) title.replaceChildren(a);
+          var ic = e.nodeElem.querySelector(".wb-icon");
+          if (ic && d.glyph) {
+            ic.className = "wb-icon " + d.iconClass;
+            ic.textContent = d.glyph;
+            if (d.iconStyle) ic.setAttribute("style", d.iconStyle);
+          }
+        },
+        expand: function (e) {
+          if (widget.isFilterActive()) return;
+          saved[e.node.key] = e.node.expanded;
+          try { localStorage.setItem(TREE_KEY, JSON.stringify(saved)); } catch (err) {}
+        },
+        init: function (e) {
+          for (var key in saved) {
+            var nd = e.tree.findKey(key);
+            if (nd) nd.setExpanded(!!saved[key], { noEvents: true, noAnimation: true });
+          }
+          e.tree.visit(function (n) {
+            if (n.data.active) {
+              n.setActive(true, { noEvents: true });
+              return false;
+            }
+          });
+          if (box) box.remove(); // the server's markup is replaced
+        },
+      });
+    }
   }
-
-  // The toggle event does not bubble; the capture listener sees it anyway.
-  // Setting open in the restore above fires toggle too, writing back what
-  // was just read — harmless.
-  nav.addEventListener("toggle", function (e) {
-    var d = e.target;
-    if (!(d instanceof HTMLDetailsElement) || !d.hasAttribute("data-branch")) return;
-    saved[d.getAttribute("data-branch")] = d.open;
-    try { localStorage.setItem(TREE_KEY, JSON.stringify(saved)); } catch (err) {}
-  }, true);
 })();
