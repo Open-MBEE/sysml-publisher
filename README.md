@@ -500,7 +500,7 @@ the element that owns the representation.
 | `sysml-satisfied-by::[<requirement>][]` | block | what satisfies it: each `satisfy`'s `by` feature, else the part the satisfy belongs to |
 | `sysml-satisfies::[<element>][]` | block | the reverse: the requirements the element satisfies, each with its documentation (`doc=false` hides it) |
 | `sysml-assumptions::[<requirement>][]` | block | its `assume constraint` members, as `name: doc` |
-| `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute |
+| `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute; the positional attributes name the metadata defs to show — those defs' attributes alone the columns when any are given, the filter def's when none are |
 | `sysml-iface-ends::[<interface>][depth=<n>\|all][name=short\|long]` | block | the ends of an interface or connection, source first: `engine.air`; `depth` shows the last n segments of the port's qualified path (`engine::air`), `all` all of it; `name=long` names each segment by its name (short names are the default) |
 | `sysml-ifaces::[<element>][name=short\|long]` | block | the interfaces and connections the element's ports are on: `i1 -> y`, or `i3 -> y, z` for the other parts |
 | `sysml-metadata-table::<metadata def>[]` | block | a table of that metadata's attributes on the element, its own usages first, then the ones it inherits, nearest first — one table per usage |

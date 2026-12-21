@@ -555,7 +555,7 @@ The macros, one file each in `macros/`:
 | `sysml-satisfied-by::[<element>][]` | block | ulist of each satisfy's `satisfyingFeature`, else its owner, deduped, linked; empty → line dropped; a non-requirement target fails (MC-30); `rep` |
 | `sysml-satisfies::[<element>][]` | block | ulist of the requirements whose satisfy's satisfier-or-owner is the target (MC-30's reverse), linked, each followed by the requirement's doc (`doc=false` or the second positional `false` leaves it off); empty → line dropped; `rep` overrides `doc` |
 | `sysml-assumptions::[<element>][]` | block | ulist of the target's `assume constraint` members, each `name: doc`; no items → line dropped; a non-requirement target fails (MC-31); `rep` |
-| `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute |
+| `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute; the positional attributes name the metadata defs to show — those defs' attributes alone the columns when any are given, the filter def's when none are |
 
 Failure policy (MC-19): a macro that cannot do what the user wrote leaves
 a placeholder and a warning, and the run succeeds; there is no flag to

@@ -3,7 +3,9 @@
 // tree that carries the filter metadata. The target names the view as
 // sysml-name names an element; without one the context element is the view.
 // The target view must be typed by the standard library's GridView, directly
-// or through a view definition specializing it. The // notes give the
+// or through a view definition specializing it. Positional attributes name
+// the metadata defs to show as columns: those defs' attributes alone when
+// any are given, the filter def's when none are. The // notes give the
 // expected table.
 package Catalog {
     private import ScalarValues::*;
@@ -34,7 +36,7 @@ package Catalog {
     package Protocols {
         // In the catalog (carries the metadata), documented, so its Name
         // cell links to its page:
-        // priority = 1, Description = alpha
+        // priority = 1, Description = alpha, Vendor = Acme, vendorTier = (no value)
         part tcp {
             rep language "asciidoc"
                 /* = sysml-name:[] */
@@ -42,8 +44,10 @@ package Catalog {
                 description = "alpha";
                 priority = 1;
             }
+            @VendorMetadata { vendor = "Acme"; }
         }
-        // In the catalog, no bound values:
+        // In the catalog, no bound values; carries no @VendorMetadata, so
+        // the extra columns show (no value):
         // priority = (no value), Description = none (the def default)
         part udp { @LogicalProtocolMetadata; }
         // Not in the catalog: carries no filter metadata.
@@ -62,6 +66,25 @@ package Catalog {
     package Empty {
         part a;
         part b;
+    }
+
+    // A second metadata def, the kind a positional attribute names: a
+    // catalog may show its attributes as further columns, after the
+    // filter's. vendor gets a presentation label and an order, so the
+    // extra columns are ordered and labelled like the filter's are.
+    metadata def VendorMetadata {
+        // vendor's catalog column is labelled by this rep body, ordered
+        // before vendorTier.
+        attribute vendor : String {
+            rep language "asciidoc"
+            /* Vendor */
+            attribute order default 1;
+        }
+        // vendorTier's column has no presentation label: its name is it,
+        // and its order 2 sorts it after Vendor.
+        attribute vendorTier : Integer {
+            attribute order default 2;
+        }
     }
 
     // Direct-members catalog: expose Protocols::* and a filter.
@@ -159,6 +182,21 @@ package Catalog {
             /* = sysml-name:[] */
         expose Protocols::*;
         expose Protocols::group::**;
+        filter @LogicalProtocolMetadata;
+    }
+
+    // Positional attributes name the metadata defs to show (MC-24): those
+    // defs' attributes alone are the columns, the filter def's not unless
+    // it names one — here it does, so its columns stay.
+    // Columns: Name, priority, Description, Vendor, vendorTier.
+    // Rows: tcp (1, alpha, Acme, (no value)) — udp and inner carry no
+    //       @VendorMetadata, their extra cells are (no value).
+    view vendorCatalog : GridView {
+        rep language "asciidoc"
+            /* = sysml-name:[]
+
+               sysml-catalog::[LogicalProtocolMetadata, VendorMetadata] */
+        expose Protocols::*;
         filter @LogicalProtocolMetadata;
     }
 }

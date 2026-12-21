@@ -16,7 +16,7 @@ module SysmlPublisher
         @pages = { id("Catalog") => "Catalog",
                    id("Catalog::Protocols::tcp") => "Catalog/Protocols/tcp" }
         %w[protocolCatalog protocolCatalogDeep emptyCatalog noExpose noFilter
-           notAView subCatalog otherCatalog mixedCatalog].each do |name|
+           notAView subCatalog otherCatalog mixedCatalog vendorCatalog].each do |name|
           @pages[id("Catalog::#{name}")] = "Catalog/#{name}"
         end
       end
@@ -96,6 +96,51 @@ module SysmlPublisher
         end
       end
 
+      # Positional attributes name the metadata defs to show (MC-24): when
+      # any are given, those defs' attributes alone are the columns — the
+      # filter def's not, unless it names one — and each def's columns come
+      # once, a def named twice not repeated; each cell the element's value
+      # for the column's def or (no value). Without positionals the filter
+      # def's attributes are the columns, as before.
+      def test_the_positional_defs
+        cases = [
+          # vendorCatalog, the fixture's notes: both defs named — the
+          # filter def too, so its columns stay — Vendor (order 1) before
+          # vendorTier (order 2, its name the label).
+          ["the filter def and an extra def", "Catalog::vendorCatalog",
+           "sysml-catalog::[LogicalProtocolMetadata, VendorMetadata]",
+           ["Name", "priority", "Description", "Vendor", "vendorTier"],
+           [["tcp", "1", "alpha", "Acme", "(no value)"],
+            ["udp", "(no value)", "none", "(no value)", "(no value)"]]],
+          # one positional alone: its columns only, the filter's not.
+          ["one positional, its columns alone", "Catalog::notAView",
+           "sysml-catalog::vendorCatalog[VendorMetadata]",
+           ["Name", "Vendor", "vendorTier"],
+           [["tcp", "Acme", "(no value)"], ["udp", "(no value)", "(no value)"]]],
+          # the same table on the view's own page.
+          ["the view's own page", "Catalog::vendorCatalog",
+           "sysml-catalog::[VendorMetadata]",
+           ["Name", "Vendor", "vendorTier"],
+           [["tcp", "Acme", "(no value)"], ["udp", "(no value)", "(no value)"]]],
+          # a def named twice gives its columns once.
+          ["a def named twice, once", "Catalog::notAView",
+           "sysml-catalog::vendorCatalog[VendorMetadata, VendorMetadata]",
+           ["Name", "Vendor", "vendorTier"],
+           [["tcp", "Acme", "(no value)"], ["udp", "(no value)", "(no value)"]]],
+          # a positional may be quoted, as any attribute value may.
+          ["a quoted positional", "Catalog::notAView",
+           'sysml-catalog::vendorCatalog["VendorMetadata"]',
+           ["Name", "Vendor", "vendorTier"],
+           [["tcp", "Acme", "(no value)"], ["udp", "(no value)", "(no value)"]]]
+        ]
+        cases.each do |(name, page, src, header, rows)|
+          h, r, warnings = catalog_of(src, page)
+          assert_empty warnings, name
+          assert_equal header, h, name
+          assert_equal rows, r, name
+        end
+      end
+
       # The Name cell of an element with a page links to it; one without a
       # page does not (MC-18).
       def test_the_name_links
@@ -171,6 +216,32 @@ module SysmlPublisher
           assert_equal want, warnings[0].to_s, name
           assert_includes html, '<div class="sysml-failed">', name
         end
+      end
+
+      # A positional attribute's failure cases (MC-19): a name that is not
+      # a metadata def and an unknown name each leave a placeholder and a
+      # warning; an empty positional is ignored, the table as without one.
+      def test_the_positional_errors
+        cases = [
+          ["positional names a part", "sysml-catalog::protocolCatalog[plain]",
+           "Catalog::notAView: sysml-catalog::protocolCatalog[plain]: " \
+           "Catalog::Protocols::plain is a PartUsage, not a metadata def; " \
+           "a catalog's columns are a metadata def's"],
+          ["positional names no element", "sysml-catalog::protocolCatalog[nosuch]",
+           'Catalog::notAView: sysml-catalog::protocolCatalog[nosuch]: ' \
+           'the model has no element named "nosuch"']
+        ]
+        cases.each do |(name, src, want)|
+          html, warnings = convert(src, "Catalog::notAView")
+          assert_equal 1, warnings.length, name
+          assert_equal want, warnings[0].to_s, name
+          assert_includes html, '<div class="sysml-failed">', name
+        end
+        # An empty positional changes nothing.
+        h, r, warnings = catalog_of("sysml-catalog::protocolCatalog[,]", "Catalog::notAView")
+        assert_empty warnings
+        assert_equal ["Name", "priority", "Description"], h
+        assert_equal [["tcp", "1", "alpha"], ["udp", "(no value)", "none"]], r
       end
     end
   end

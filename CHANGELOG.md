@@ -11,6 +11,14 @@
   script does not run.
 
 ### Changed
+- The catalog (sysml-catalog, MC-24) shows the metadata the view's
+  positional attributes name: each positional names a metadata def, and
+  when any are given, those defs' attributes alone are the columns — the
+  filter def's not, unless it names one — labelled and ordered as the
+  filter's are, a def named twice giving its columns once, an element
+  without that metadata showing (no value). Without positionals the
+  filter def's attributes are the columns, as before. A positional
+  naming no element, or one that is not a metadata def, fails the macro.
 - The sidebar's page tree is the Wunderbaum widget's (v0.15.0, MIT,
   vendored into the site's assets) when the page's script runs: the
   same items the server's markup carries, with the branches collapsible

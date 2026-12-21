@@ -6,7 +6,10 @@ module SysmlPublisher
     # Catalog is the block macro sysml-catalog::[<view>][], replaced by a
     # table of a view's exposed elements: one row per element of the
     # exposed tree that carries the view's filter metadata, with a Name
-    # column and one column per metadata def attribute (MC-24). The target
+    # column and one column per metadata def attribute (MC-24). Positional
+    # attributes name the metadata defs to show: when any are given, those
+    # defs' attributes alone are the columns — the filter def's not, unless
+    # it names one — and when none are, the filter def's are. The target
     # names the view as sysml-name names an element (MC-15), the element
     # whose context the macro runs in without one; it must be a view typed
     # by the standard library's GridView, directly or through a view
@@ -26,7 +29,8 @@ module SysmlPublisher
     GRID_VIEW_DEF = "StandardViewDefinitions::GridView"
 
     def self.register_catalog(reg)
-      Registry.register_block(reg.ad_registry, reg.env, Catalog, [], nil,
+      Registry.register_block(reg.ad_registry, reg.env, Catalog, [],
+                              CatalogTable.method(:catalog_written),
                               lambda do |c|
                                 v = CatalogTable.view_of_target(c.target, c.element, c.e)
                                 ex = CatalogTable.exposure(c.model, v.id)
@@ -37,17 +41,27 @@ module SysmlPublisher
                                 end
                                 next nil if rows.empty? # nothing to show; the line is dropped (MC-12)
 
-                                cols = CatalogTable.columns(c.e, filter.id)
+                                cols = CatalogTable.positional_columns(c, filter.id)
                                 CatalogTable.table_of(c.parent, c.page.id, c.e, filter.id, rows, cols)
                               end)
     end
 
     # CatalogColumn is one metadata def attribute shown as a catalog
-    # column, with its presentation label and order.
-    CatalogColumn = Data.define(:attr, :label, :order)
+    # column, with its presentation label and order, and the metadata def
+    # whose usage a cell's value is read from (the filter def's own, or
+    # one the macro's positional attributes name, MC-24).
+    CatalogColumn = Data.define(:attr, :label, :order, :def_id)
 
     module CatalogTable
       module_function
+
+      # catalog_written is the written form of sysml-catalog: the macro as
+      # written, its positional attributes in the brackets after the
+      # target — a positional belongs to the macro as written (MC-24).
+      def catalog_written(name, sep, target, attrs)
+        pos = attrs.keys.select { |k| k.is_a?(Integer) }.sort.map { |k| attrs[k] }
+        "#{name}#{sep}#{target}[#{pos.join(', ')}]"
+      end
 
       # view_of_target is the view a sysml-catalog shows the catalog of
       # (MC-24): the view the target names, read as sysml-name reads an
@@ -218,25 +232,65 @@ module SysmlPublisher
         out
       end
 
-      # columns are the columns of a catalog: the filter def's
-      # attributes, each with its presentation label (the redefined
-      # attribute's rep body, else its name) and order, ordered by order
-      # ascending.
-      def columns(e, filter_id)
-        cols = e.md.attributes(filter_id).map do |a|
+      # columns are a metadata def's catalog columns: its attributes, each
+      # with its presentation label (the redefined attribute's rep body,
+      # else its name) and order, ordered by order ascending.
+      def columns(e, def_id)
+        cols = e.md.attributes(def_id).map do |a|
           label = e.md.label(a.id)
           label = e.names.name(a.id) if label.empty?
-          CatalogColumn.new(attr: a, label: label, order: e.md.order(a.id))
+          CatalogColumn.new(attr: a, label: label, order: e.md.order(a.id), def_id: def_id)
         end
         # stable sort by order
         cols.each_with_index.sort_by { |(c, i)| [c.order, i] }.map(&:first)
       end
 
+      # positional_columns are the columns the macro shows (MC-24): the
+      # positional attributes' defs' attributes when the macro names any —
+      # those alone, the filter def's not unless it names one — and the
+      # filter def's when it names none. A def named twice gives its
+      # columns once; a positional naming no element, or one that is not a
+      # metadata def, fails the macro (MC-19).
+      def positional_columns(c, filter_id)
+        defs = positional_defs(c, filter_id)
+        defs.empty? ? columns(c.e, filter_id)
+                    : defs.flat_map { |d| columns(c.e, d.id) }
+      end
+
+      # positional_defs are the metadata defs the macro's positional
+      # attributes name, in the order written, repeats dropped. An
+      # undeclared positional arrives as an attribute numbered by its
+      # position (Asciidoctor stores them under the integer keys
+      # 1, 2, …), its value HTML-escaped.
+      def positional_defs(c, filter_id)
+        names = c.attrs.keys.select { |k| k.is_a?(Integer) }
+                  .sort.map { |k| CGI.unescapeHTML(c.attrs[k].to_s) }
+                  .reject(&:empty?)
+        seen = {}
+        is_def = ->(r) { r.metaclass == "MetadataDefinition" }
+        names.map do |name|
+          d = c.e.names.resolve(name, c.element, is_def)
+          next nil if seen[d.id]
+
+          seen[d.id] = true
+          d
+        end.compact
+      rescue Names::UnknownNameError => first
+        # No metadata def of that name: say what the name is, if anything.
+        begin
+          other = c.e.names.resolve(first.name, c.element, nil)
+        rescue StandardError
+          raise first
+        end
+        raise Error, "#{c.e.names.qualified_name(other.id)} is a #{other.metaclass}, " \
+                     "not a metadata def; a catalog's columns are a metadata def's"
+      end
+
       # table_of is the catalog table: a Name column (each cell the
       # element's name, linked to its page), then one column per metadata
       # attribute, its header the presentation label, its cells the
-      # element's value for the attribute — bound, else the def's
-      # default/fixed, else "(no value)".
+      # element's value for the attribute of the column's def — bound,
+      # else the def's default/fixed, else "(no value)".
       def table_of(parent, from, e, filter_id, rows, cols)
         tbl = Asciidoctor::Table.new(parent, {})
         ncols = cols.length + 1
@@ -244,8 +298,8 @@ module SysmlPublisher
         tbl.columns.concat(table_cols)
         no_value = %(<span class="no-value">#{Macros.escape(Values::NoValue)}</span>)
         # value_of is the element's value for a metadata attribute: bound
-        # on its filter usage, else the filter def's (default or fixed),
-        # else "(no value)".
+        # on its usage of the column's def, else the def's (default or
+        # fixed), else "(no value)".
         value_of = lambda do |usage, attr|
           return no_value if usage.empty?
 
@@ -264,9 +318,14 @@ module SysmlPublisher
         end
         tbl.rows.body << header.each_with_index.map { |text, j| Asciidoctor::Table::Cell.new(table_cols[j], text, {}) }
         # Body: one row per exposed element carrying the filter metadata.
+        # A column reads the row's usage of its own def, each def's first
+        # usage read once per row.
         rows.each do |row|
-          us = e.md.usages(row.id, filter_id)
-          usage = us.empty? ? "" : us[0].id
+          usages = {}
+          us_of = lambda do |def_id|
+            usages[def_id] ||= e.md.usages(row.id, def_id)
+            usages[def_id].empty? ? "" : usages[def_id][0].id
+          end
           begin
             name = e.names.name(row.id)
           rescue StandardError
@@ -279,7 +338,7 @@ module SysmlPublisher
           end
           cells = [Macros.passthrough(link)]
           cols.each do |c|
-            cells << Macros.passthrough(value_of.(usage, c.attr.id))
+            cells << Macros.passthrough(value_of.(us_of.(c.def_id), c.attr.id))
           end
           tbl.rows.body << cells.each_with_index.map { |text, j| Asciidoctor::Table::Cell.new(table_cols[j], text, {}) }
         end

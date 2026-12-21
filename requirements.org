@@ -779,8 +779,18 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
   of the metadata def's attributes. The columns are the first row's metadata
   def attributes, each labelled by the (redefined) attribute's representation
   body, else its name, ordered by the attribute's =order= literal
-  (ascending, the Name column first). A view with no expose or no filter,
-  or an unresolvable exposed root or filter def fails the macro (MC-19). An
+  (ascending, the Name column first). A positional attribute shall name a
+  metadata def to show, in the order written: when the macro names any,
+  those defs' attributes alone are the columns — the filter def's not,
+  unless it names one — each def's attributes built the same way (MC-13:
+  bound, else the def's default/fixed, else absent; labelled by the
+  attribute's representation body, else its name, ordered by its =order=
+  literal), a def named twice giving its columns once; when the macro
+  names none, the filter def's attributes are the columns. A positional
+  naming no element, or one that is not a
+  metadata def, fails the macro (MC-19). A view with no expose or no
+  filter, or an unresolvable exposed root or filter def fails the macro
+  (MC-19). An
   exposed tree with no element carrying the filter metadata drops the macro
   line (MC-12).
 - MC-25 :: The block macro =sysml-fig::[<element>][]= shall be replaced, when

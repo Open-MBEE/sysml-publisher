@@ -1052,10 +1052,10 @@ the page's element, or the element a `sysml-doc` or a list item carries. The
 target must be a view typed by the standard library's `GridView`, directly
 (`view protocolCatalog : GridView`) or through a view definition
 specializing it (`view def CatalogView :> GridView`); any other element, or
-a view typed by anything else, fails the macro. The macro takes no
-attributes: the exposed root and the filter come solely from the view
-element and its `expose` / `filter` statements, so the user never re-states
-them.
+a view typed by anything else, fails the macro. Positional attributes name
+further metadata defs to show as columns. The exposed root and the filter
+come solely from the view element and its `expose` / `filter` statements,
+so the user never re-states them.
 
 * The root and the filter are read from the view itself: `expose
   Protocols::*` names the root, `filter @LogicalProtocolMetadata` the filter
@@ -1069,19 +1069,27 @@ them.
 * The columns are the filter type's attributes, each labelled by the
   (redefined) attribute's representation body, else its name, ordered by the
   attribute's `order` literal (ascending), the Name column always first.
+* A positional attribute names a metadata def to show, in the order written:
+  when any are given, those defs' attributes alone are the columns — the
+  filter's not, unless it names one (`sysml-catalog::[][VendorMetadata]`) —
+  each def's attributes built the same way, a def named twice giving its
+  columns once.
 * A cell's value is the element's bound value, else the filter type's default
   or fixed value, else `(no value)`.
 
 A target that names no element, or that is not a view typed by `GridView`,
 a view with no `expose` or no `filter`, and an exposed root or filter type
-the model cannot resolve fail the macro (<<failures>>). An exposed tree
-with no element carrying the filter metadata gives nothing: the macro line
-is dropped.
+the model cannot resolve fail the macro (<<failures>>). A positional that
+names no element, or one that is not a metadata def, fails it too. An
+exposed tree with no element carrying the filter metadata gives nothing:
+the macro line is dropped.
 
 The table has the role `sysml-catalog`, for styling.
 
-Syntax:: `sysml-catalog::[<view>]`
-Attributes:: none
+Syntax:: `sysml-catalog::[<view>][<metadata def>…]`
+Attributes:: the positional attributes: each names a metadata def to show
+— those defs' attributes alone the columns when any are given, the filter
+def's when none are
 
 Example:
 
@@ -1097,8 +1105,17 @@ metadata def InterfaceMetadata {
         attribute order default 10;
     }
 }
+
+// A further metadata def, shown as columns by a positional attribute.
+metadata def VendorMetadata {
+    attribute vendor : String {
+        rep language "eng"
+        /* Vendor */
+        attribute order default 20;
+    }
+}
 package Protocols {
-    part tcp { @InterfaceMetadata { description = "reliable"; } }
+    part tcp { @InterfaceMetadata { description = "reliable"; } @VendorMetadata { vendor = "Acme"; } }
     part udp { @InterfaceMetadata; }
 }
 view protocolCatalog : GridView {
@@ -1106,16 +1123,20 @@ view protocolCatalog : GridView {
         /*
         = sysml-name:[]
 
-        sysml-catalog::[]
+        sysml-catalog::[][VendorMetadata]
         */
     expose Protocols::*;
     filter @InterfaceMetadata;
 }
 ----
 
-The page of `protocolCatalog` shows a table with the columns Name,
-Описание and the rows tcp = reliable, udp = none. Another page names the
-view to show the same table there: `sysml-catalog::protocolCatalog[]`.
+The page of `protocolCatalog` shows a table with the columns Name, Vendor
+and the rows tcp = Acme and udp = (no value) — the positional names
+`VendorMetadata`, so its attributes alone are the columns. The filter's
+`Описание` shows when the macro names the filter def too:
+`sysml-catalog::[][InterfaceMetadata, VendorMetadata]`. Another page names
+the view to show the same table there:
+`sysml-catalog::protocolCatalog[VendorMetadata]`.
 
 == sysml-view
 
