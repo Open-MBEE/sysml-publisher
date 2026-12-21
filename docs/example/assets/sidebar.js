@@ -144,10 +144,21 @@
         element: nav.querySelector(".sidebar-wb"),
         header: false,
         quicksearch: false,
-        // Only the icons the model asked for: a branch the model gave
-        // no glyph keeps the expander chevron alone, no folder (SB-7).
+        // Only the icons the model asked for, as the markup the site
+        // draws them with everywhere else (SB-7, SB-8) — a span of the
+        // icon's classes, with the glyph in its font, and the colour
+        // and family the model named. The callback's HTML is what every
+        // re-render of the row shows: an activation rebuilds the icon
+        // element without firing the render event, so the callback, not
+        // the render handler, owns the icon's markup. A span, not the
+        // widget's <i class="wb-icon">: the active row's update replaces
+        // that one — with the callback's markup — and only that one.
         icon: function (e) {
-          return e.node.data.glyph || false;
+          var d = e.node.data;
+          if (!d.glyph) return false;
+          var st = d.iconStyle ? ' style="' + d.iconStyle + '"' : "";
+          return '<span class="wb-icon ' + d.iconClass +
+                 '" aria-hidden="true"' + st + ">" + d.glyph + "</span>";
         },
         source: data,
         filter: {
@@ -156,10 +167,10 @@
           highlight: true,
           connect: { inputElem: filterInput },
         },
-        // The item's link (SB-2) and icon (SB-7, SB-8): a real anchor —
-        // middle-click and Ctrl-click work as on any link — with
-        // aria-current on the current page's (SB-3), and the icon span
-        // the model asked for before the title.
+        // The item's link (SB-2): a real anchor — middle-click and
+        // Ctrl-click work as on any link — with aria-current on the
+        // current page's (SB-3). The icon needs nothing here: the icon
+        // callback owns its markup (see above).
         render: function (e) {
           var d = e.node.data;
           var a = document.createElement("a");
@@ -168,12 +179,6 @@
           a.textContent = e.node.title;
           var title = e.nodeElem.querySelector("span.wb-title");
           if (title) title.replaceChildren(a);
-          var ic = e.nodeElem.querySelector(".wb-icon");
-          if (ic && d.glyph) {
-            ic.className = "wb-icon " + d.iconClass;
-            ic.textContent = d.glyph;
-            if (d.iconStyle) ic.setAttribute("style", d.iconStyle);
-          }
         },
         expand: function (e) {
           if (widget.isFilterActive()) return;
