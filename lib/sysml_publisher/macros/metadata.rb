@@ -5,9 +5,9 @@ module SysmlPublisher
   module Macros
     # MetadataIndex answers questions about metadata, reading the model
     # through props (DS-4): the metadata def a macro names, the
-    # element's usages of it, the def's attributes (own, then those of its
-    # supertypes, redefinitions folded), and an attribute's value
-    # expression.
+    # element's usages of it (own, then the inherited, nearest first), the
+    # def's attributes (own, then those of its supertypes, redefinitions
+    # folded), and an attribute's value expression.
     module Metadata
       class Index
         NoValue = "(no value)"
@@ -29,14 +29,25 @@ module SysmlPublisher
           raise Error, "the model has no metadata def #{target.inspect}"
         end
 
-        # usages are the metadata usages the element owns that are typed by
-        # def_, in declaration order. Both @def and the prefix form #def
-        # give one.
+        # usages are the metadata usages of def_ on the element: its own
+        # ones, in declaration order, then the ones it inherits — the
+        # usages of what it specializes, nearest first — each once, as
+        # GetSymbol answers the element's members (KerML Type::member,
+        # capability symbol_members). An inherited usage binds what the
+        # annotated element binds; the def's values fill where it binds
+        # none, an own usage's included (MC-13). Both @def and the prefix
+        # form #def give one.
         def usages(element_id, def_id)
-          @m.members(element_id).select do |r|
-            next false unless r.metaclass == "MetadataUsage"
+          seen = {}
+          @m.all_members(element_id).filter_map do |mem|
+            next unless mem.kind == "metadataUsage"
+            next if seen[mem.id]
 
-            @m.props(r.id, "metadataDefinition").ref("metadataDefinition").id == def_id
+            seen[mem.id] = true
+            p = @m.props(mem.id, "metadataDefinition")
+            next unless p.ref("metadataDefinition").id == def_id
+
+            p.element
           end
         end
 

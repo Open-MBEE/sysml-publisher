@@ -476,7 +476,8 @@ importing only public names. Shared machinery in `macros/macros.rb`:
   only); an unknown name raises `Names::UnknownNameError`, which a macro
   catches to fail (MC-19) or to try another reading.
 - `Metadata::Index` (`macros/metadata.rb`): metadata defs (by
-  `Names::Index`), an element's usages of one, an element's attributes
+  `Names::Index`), an element's usages of one (own, then the inherited
+  nearest first, as GetSymbol answers KerML Type::member), an element's attributes
   (own, then those over `generals` nearest first; a redefinition folded
   transitively, so a `:>>` chain leaves one row; the walk stops at
   standard-library elements, §13, 13) and an attribute's value
@@ -523,7 +524,7 @@ The macros, one file each in `macros/`:
 | `sysml-iface-ends::[<element>][]` | block | ulist of owned ends (`isEnd`): the connected feature from its reference subsetting (a chaining path), segments linked; the end named `source` first; `depth` (second positional): last n segments of the path, `all` the whole path; `name` (default `short`) |
 | `sysml-ifaces::[<element>][]` | block | ulist of the connections the target's owned `PortUsage` members are on: one item per connection, its name linked, ` -> `, then the distinct other ends' parts, linked; no ports or none referenced: line dropped; a target that is not a part fails |
 | `sysml-fig::[<element>][]` | block | a figure of the target as Mermaid (MC-25), drawn in the browser by the site's mermaid.js; an interface's ends' common ancestor as the frame, or a part with its ports, owned and inherited (KerML Type::member, `all_members`), and the connections they are on; links in labels' HTML; no target: the context element |
-| `sysml-metadata-table::<def>[]` | block | table per MetadataUsage; bound value, else def value, else "(no value)" |
+| `sysml-metadata-table::<def>[]` | block | table per MetadataUsage, own then inherited nearest first; bound value, else def value, else "(no value)" |
 | `sysml-value-table::[<element>][filter=<expression>]` | block | table of the element's attributes, own first then inherited nearest-first; values evaluated with the element as subject, shown as `sysml-value` shows one; names link to their pages; no rows → line dropped |
 | `sysml-view::[<view>][renderer=<renderer>]` | block | the host renders the view by qualified name; `renderer` (`dot` default, `mermaid`, `plantuml`, `d2`, `drawio`, MC-21): `dot` → image block, `drawio` → image block drawn by draw.io's export (`-drawio`), its source listing when the machine has none, `mermaid` → a `<pre class="mermaid">` pass, `plantuml` and `d2` → source listing; a table view → table, `dot` only; no target: the context element, must be a view |
 | `sysml-value:<feature>[]` | inline | target must be a feature reference, not an expression, or a metadata attribute reference; evaluated with the context element as subject; units formatted; composite → `[composite]` + warning |

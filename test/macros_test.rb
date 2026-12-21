@@ -56,6 +56,17 @@ module SysmlPublisher
           part b : Bike {
             attribute mass = 12.5;
           }
+
+          part def Carriage {
+            @Info {
+              attribute owner = "base";
+            }
+          }
+          part cart : Carriage {
+            @Info {
+              attribute owner = "own";
+            }
+          }
         }
 
         // Two elements named x: a plain target x is ambiguous (MC-15).
@@ -98,6 +109,10 @@ module SysmlPublisher
 
       def bike_id
         @model.props("M::Bike").element.id
+      end
+
+      def b_id
+        @model.props("M::b").element.id
       end
 
       def test_name_of_the_pages_element
@@ -286,6 +301,28 @@ module SysmlPublisher
       def test_metadata_table_of_a_def_the_element_lacks_drops_the_line
         html, warnings = render("sysml-metadata-table::Info[]", wheel_id)
         assert_equal "", html.strip
+        assert_empty warnings
+      end
+
+      # MC-13: a metadata usage inherited from the element's supertype is
+      # shown too — b is typed by Bike, which binds @Info, so b's table
+      # shows Bike's binding, the def's values filling what it binds none
+      # of.
+      def test_metadata_table_of_an_inherited_metadata_usage
+        html, warnings = render("sysml-metadata-table::Info[]", b_id)
+        assert_includes html, ">owner<"
+        assert_includes html, ">shop<"
+        assert_includes html, ">weight<"
+        assert_empty warnings
+      end
+
+      # MC-13: an element with a metadata usage of its own and an
+      # inherited one shows both tables, its own first — two usages, two
+      # tables, the inherited one's values the supertype's binding.
+      def test_metadata_table_of_own_and_inherited_usages
+        html, warnings = render("sysml-metadata-table::Info[]", @model.props("M::cart").element.id)
+        assert_equal 2, html.scan(">Info<").length
+        assert_operator html.index(">own<"), :<, html.index(">base<")
         assert_empty warnings
       end
 

@@ -1,7 +1,9 @@
 // Fixture for the block macro sysml-metadata-table::<metadata def>[], which shows
 // the attributes of the named metadata on the page's element: each
 // attribute's name and value, the metadata def's default where the element
-// does not bind one. The // notes give the expected tables.
+// does not bind one. The element's own usages come first, then the ones it
+// inherits — the usages of its supertypes, nearest first — one table per
+// usage. The // notes give the expected tables.
 package Meta {
     private import ScalarValues::*;
 
@@ -86,4 +88,35 @@ package Meta {
 
     // No metadata: both macros give nothing.
     part plain : Documented;
+
+    // Inherited metadata: a part's tables show the metadata its
+    // supertypes bind too. Carrying binds Info; inheriting is typed by it
+    // and binds none, so its Info table is Carrying's: owner = base,
+    // count = 3 (the def's default), the rest as in the def. Sub
+    // specializes Carrying and binds one of its own; both is typed by Sub
+    // and binds one of its own, so it shows three tables: its own first
+    // (owner = own), then Sub's (owner = sub), then Carrying's
+    // (owner = base).
+    part def Carrying {
+        rep language "asciidoc"
+            /*
+            = sysml-name:[]
+
+            sysml-metadata-table::Info[]
+            */
+        @Info {
+            owner = "base";
+        }
+    }
+    part def Sub :> Carrying {
+        @Info {
+            owner = "sub";
+        }
+    }
+    part inheriting : Carrying;
+    part both : Sub {
+        @Info {
+            owner = "own";
+        }
+    }
 }

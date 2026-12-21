@@ -554,12 +554,16 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
 - MC-13 :: The block macro =sysml-metadata-table::<metadata def>[]= shall be
   replaced by a table of the attributes of that metadata on the macro's
   element (MC-2): one row per attribute of the metadata def and of its
-  supertypes (its own first), with the attribute's name and value. The value
+  supertypes (its own first), with the attribute's name and value. The
+  element's metadata is its own usages of the def, in declaration order,
+  then the ones it inherits — the usages of what it specializes, nearest
+  first, each once, as KerML =Type::member= answers them — one table per
+  usage. The value
   is the one the element binds; where it binds none, the value the metadata
   def gives (a default or a fixed value); where neither exists, "(no value)".
   Strings are shown without quotes, other values as written in the model.
   The metadata def is named as MC-15 says, among metadata defs only. An
-  element without that metadata gives nothing. A name that is
+  element without that metadata, own or inherited, gives nothing. A name that is
   missing, unknown or ambiguous shall fail the macro (MC-19).
 - MC-14 :: The inline macro =sysml-value:<feature>[]= shall be replaced
   by the value of the feature it names, read with the macro's element (MC-2)

@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Changed
+- The metadata table (sysml-metadata-table, MC-13) shows the metadata the
+  element inherits too: the element's own usages of the named def first,
+  then the ones it inherits — the usages of its supertypes, nearest first,
+  each once, one table per usage, the supertype's binding shown as it is
+  bound there. The usages are read from what GetSymbol answers for the
+  element's members (KerML Type::member), like a part figure's inherited
+  ports.
 - The figure of a part (sysml-fig, MC-25) draws the ports it inherits too:
   the part's ports, own and inherited, as the service answers the part's
   members (KerML Type::member, GetSymbol's `symbol_members` capability — a

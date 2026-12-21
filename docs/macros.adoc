@@ -820,7 +820,9 @@ the two `air` ports.
 Block macro, on a line of its own. Replaced by a table of the attributes of
 the named metadata on the element the macro runs in the context of (the
 page's element on a page), one row per attribute with its name
-and value. The table is titled with the metadata def's name.
+and value. The table is titled with the metadata def's name. The element's
+own metadata comes first, then the metadata it inherits through its
+supertypes, nearest first, one table per usage.
 
 * The value is the one the element binds, as in `@Info { owner = "pete"; }`.
 * Where the element binds none, it is the value the metadata def gives: a
@@ -831,8 +833,12 @@ and value. The table is titled with the metadata def's name.
   model: `7`, `true`, `Level::low`, `1 + 2`. Expressions are not evaluated.
 * Attributes of the metadata def's supertypes are included, after its own.
 * Both `@Info` in the element's body and the prefix form `#Info part x;` count.
-* An element without that metadata gives nothing. If it carries the metadata
-  twice, there is one table each.
+* The element's supertypes' metadata is shown too, after its own: the metadata
+  `Pump` binds, a part typed by `Pump` shows as well, nearest supertype first —
+  one table per usage, the supertype's binding shown as it is bound there.
+* An element without that metadata, own or inherited, gives nothing. If it
+  carries the metadata more than once — its own, plus an inherited one — there
+  is one table each.
 
 The tables are placed in an open block with the role `sysml-metadata-table`,
 for styling.
@@ -869,6 +875,9 @@ part mainPump : Pump {
 
 The page of `mainPump` shows a table titled Info with the rows owner = pete
 and count = 3.
+
+A part typed by `Pump` that binds no `Info` of its own shows the same table:
+`Pump`'s binding, owner = pete and count = 3.
 
 == sysml-value
 
