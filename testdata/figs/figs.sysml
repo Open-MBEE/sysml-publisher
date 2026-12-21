@@ -2,9 +2,12 @@
 // figure of an interface or of a part: an interface shows the parts on its
 // ends, up to their common ancestor, the end features, and — an interface
 // with two ends — one edge between them; one with more is drawn as a node of
-// its own, the ends joining it one edge each. A part shows its owned ports,
-// and, for every connection they are on, the other ends' features and their
-// owner parts. The // notes state what each page shows. The figure's look is
+// its own, the ends joining it one edge each. A part shows its ports — the
+// ones it owns and the ones it inherits (and a connection on an inherited
+// port, the base's and the specializing part's figures alike), one a nearer
+// port redefines folded away — and, for every connection they are on, the
+// other ends' features and their owner parts. The // notes state what each
+// page shows. The figure's look is
 // OpenSysML's Mermaid interconnection form; the tests read the generated
 // Mermaid text, not a picture.
 package F {
@@ -114,8 +117,55 @@ package F {
             }
             interface if3 connect (pf, fa.pa, pb);
         }
-        // vehicle has no ports: as a target the macro fails.
+        // vehicle has no ports, own or inherited: as a target the macro
+        // fails.
     }
+
+    // Inherited ports: a part's figure draws the ports it owns and the
+    // ones it inherits — the owned ports of what it specializes, nearest
+    // first — and the connections those inherited ports are on. base owns
+    // bp; heir specializes it, so the figure of heir shows heir
+    // holding its own and bp (inherited), the box helper (with demand)
+    // beside it, and the edge bp === demand — ih connects heir's
+    // inherited bp to helper.demand. A connection names the port element,
+    // however it is written — heir.bp is base's bp — so the figure of
+    // base shows the same edge: the connection is on its port.
+    part def base {
+        port bp : P;
+    }
+    part heir : base {
+        rep language "asciidoc"
+            /* = heir
+
+               sysml-fig::ih[]
+
+               sysml-fig::heir[] */
+        port own : P;
+    }
+    part helper {
+        port demand : P;
+    }
+    interface ih connect (heir.bp, helper.demand);
+    // A redefinition folds: closer specializes base and owns rbp :>> bp,
+    // so the figure of closer shows closer with rbp only — the inherited
+    // bp is not drawn — and the edge rbp === demand (ir connects
+    // replacement.rbp to helper.demand, and replacement.rbp is closer's
+    // rbp). replacement inherits rbp the same way and folds bp with it:
+    // the figure of replacement shows replacement with its own2 and rbp,
+    // the box helper beside it, the edge rbp === demand.
+    part def closer :> base {
+        port rbp : P :>> bp;
+    }
+    part replacement : closer {
+        rep language "asciidoc"
+            /* = replacement
+
+               sysml-fig::ir[]
+
+               sysml-fig::replacement[] */
+        port own2 : P;
+    }
+    interface ir connect (replacement.rbp, helper.demand);
 
     // An interface between parts of different packages: their chains share
     // only F, a package, which is the common ancestor and drawn as the

@@ -253,6 +253,48 @@ module SysmlPublisher
       raise GRPCError.new(e)
     end
 
+    # Member is one member of an element, own or inherited, as GetSymbol
+    # answers KerML Type::member: id, name the member's declared name (""
+    # for an unnamed one), kind its symbol kind ("portUsage", ...),
+    # inherited whether the element inherits rather than owns it, and
+    # inherited_from the qualified name of the type declaring an inherited
+    # one, "" for an own one.
+    Member = Data.define(:id, :name, :kind, :inherited, :inherited_from)
+
+    # SymbolInfo is one element read through GetSymbol: its id and kind,
+    # its members (owned first, then the inherited, a redefinition masking
+    # what it redefines), and the count of the library members withheld.
+    SymbolInfo = Data.define(:id, :kind, :members, :withheld_library_members)
+
+    # symbol reads the element id names — an element form id, the lookup
+    # the tool asks — with its members, own and inherited (capability
+    # symbol_members). Library members are withheld, which the count
+    # reports.
+    def symbol(model_hash, id, seconds: 120)
+      resp = @stub.get_symbol(
+        Sysml::GetSymbolRequest.new(model_hash:, symbol_id: id,
+                                    lookup: Sysml::LookupKind::LOOKUP_KIND_ELEMENT_ID),
+        deadline: deadline(seconds)
+      )
+      unless resp.error.empty?
+        # The symbol was not found; the read layer treats this as no such
+        # element, as element_properties' error does.
+        raise NoSuchElementError.new(id) if resp.error.include?("not found")
+
+        raise Error, "reading #{id}: #{resp.error}"
+      end
+      s = resp.symbol
+      SymbolInfo.new(
+        id: s.id, kind: s.kind, withheld_library_members: s.withheld_library_members,
+        members: s.members.map do |mem|
+          Member.new(id: mem.id, name: mem.name, kind: mem.kind,
+                     inherited: mem.inherited, inherited_from: mem.inherited_from)
+        end
+      )
+    rescue GRPC::BadStatus => e
+      raise GRPCError.new(e)
+    end
+
     # Value is one evaluated SysML value, the client's shape of the proto
     # oneof (the Go opensysml.Value analog). Numbers stay apart: Integer,
     # Rational, Float.

@@ -45,6 +45,54 @@ module SysmlPublisher
       }
     SYSML
 
+    INHERIT = <<~'SYSML'
+      package M {
+        part def Base {
+          port bp;
+        }
+        part def Sub :> Base {
+          port rp :>> bp;
+        }
+        part def Scion :> Base {
+        }
+        part u : Sub;
+      }
+    SYSML
+
+    # all_members answers the members the element has, own and inherited
+    # (KerML Type::member, GetSymbol's symbol_members capability): a
+    # definition inherits its general's members and a usage its type's, a
+    # redefinition masking what it redefines. The ids come back in their
+    # element form. Cached, so asking again is no read (MC-25's read).
+    def test_all_members_answers_owned_and_inherited
+      dir = Dir.mktmpdir("model-test")
+      File.write(File.join(dir, "m.sysml"), INHERIT)
+      m = ModelFolder.new(dir: dir, api: Servicetest.api).load
+      begin
+        # Sub owns rp, which redefines the inherited bp: its members are
+        # rp own, bp masked.
+        sub = m.all_members("M::Sub").select { |mem| mem.kind == "portUsage" }
+        assert_equal [["rp", false]], sub.map { |mem| [mem.name, mem.inherited] }
+        # Scion inherits Base's bp, unmasked.
+        scion = m.all_members("M::Scion").select { |mem| mem.kind == "portUsage" }
+        assert_equal [["bp", true]], scion.map { |mem| [mem.name, mem.inherited] }
+        assert_equal "M::Base", scion[0].inherited_from
+        assert_equal m.props("M::Base::bp").element.id, scion[0].id
+        # The usage u inherits Sub's rp (bp masked through it).
+        u_all = m.all_members("M::u")
+        u = u_all.select { |mem| mem.kind == "portUsage" }
+        assert_equal [["rp", true]], u.map { |mem| [mem.name, mem.inherited] }
+        assert_equal "M::Sub", u[0].inherited_from
+        # Asking again costs no read: the answer is cached per element.
+        before = m.stats.reads
+        assert_same u_all, m.all_members("M::u")
+        assert_equal before, m.stats.reads
+      ensure
+        m.close rescue nil
+        FileUtils.remove_entry(dir)
+      end
+    end
+
     # ER-1: the preflight passing is a record: the address, the service's
     # version and the capabilities it answered — what served the run.
     def test_service_ready_record_names_what_served_the_run

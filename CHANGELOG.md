@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The figure of a part (sysml-fig, MC-25) draws the ports it inherits too:
+  the part's ports, own and inherited, as the service answers the part's
+  members (KerML Type::member, GetSymbol's `symbol_members` capability — a
+  new required capability, ER-1): own first, the inherited in inheritance
+  order, a redefinition masking what it redefines. The connections those
+  inherited ports are on draw with them, an end on an inherited port
+  anchored at the port's node. A part with no ports, own or inherited,
+  still fails the macro. The part's members are read with one GetSymbol
+  call per part, cached; `Model#all_members` is the read, and the Connect
+  client answers the same shape.
+
 ## 0.8.1 — 2026-12-21
 
 ### Changed

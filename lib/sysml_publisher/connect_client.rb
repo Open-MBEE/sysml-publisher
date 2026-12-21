@@ -37,8 +37,8 @@ require_relative "connect_transport"
 
 module SysmlPublisher
   # ConnectClient is the tool's client of a sysml-grpc service over the
-  # service's Connect surface: the same six RPCs with Client's interface
-  # and answers, carried by plain HTTP + JSON — no grpc gem, no
+  # service's Connect surface: the same RPCs Client makes with its
+  # interface and answers, carried by plain HTTP + JSON — no grpc gem, no
   # google-protobuf, no native code (DS-5). The service serves Connect on
   # the same port as gRPC (AGENTS.md §2), so one address serves both.
   #
@@ -71,6 +71,8 @@ module SysmlPublisher
     QueryElement = Client::QueryElement
     PropertyValue = Client::PropertyValue
     ElementProperties = Client::ElementProperties
+    Member = Client::Member
+    SymbolInfo = Client::SymbolInfo
     RenderedView = Client::RenderedView
     NoSuchElementError = Client::NoSuchElementError
 
@@ -106,6 +108,7 @@ module SysmlPublisher
       parse_sources: rpc("ParseSources", :parse_sources_request, :parse_sources_response),
       query: rpc("Query", :query_request, :query_response),
       element_properties: rpc("GetElementProperties", :get_element_properties_request, :get_element_properties_response),
+      symbol: rpc("GetSymbol", :get_symbol_request, :get_symbol_response),
       evaluate: rpc("Evaluate", :evaluate_request, :evaluate_response),
       render_view: rpc("RenderView", :render_view_request, :render_view_response)
     }.freeze
@@ -182,6 +185,29 @@ module SysmlPublisher
       raise Error, resp["error"] unless resp["error"].to_s.empty?
 
       map_value(resp["result"])
+    end
+
+    def symbol(model_hash, id, seconds: 120)
+      resp = call(:symbol,
+                  { "modelHash" => model_hash, "symbolId" => id,
+                    "lookup" => "LOOKUP_KIND_ELEMENT_ID" }, seconds)
+      unless resp["error"].to_s.empty?
+        # The symbol was not found; the read layer treats this as no such
+        # element, as element_properties' error does.
+        raise NoSuchElementError.new(id) if resp["error"].include?("not found")
+
+        raise Error, "reading #{id}: #{resp['error']}"
+      end
+      s = resp["symbol"] || {}
+      SymbolInfo.new(
+        id: s["id"].to_s, kind: s["kind"].to_s,
+        withheld_library_members: (s["withheldLibraryMembers"] || 0).to_i,
+        members: (s["members"] || []).map do |mem|
+          Member.new(id: mem["id"].to_s, name: mem["name"].to_s, kind: mem["kind"].to_s,
+                     inherited: mem["inherited"] == true,
+                     inherited_from: mem["inheritedFrom"].to_s)
+        end
+      )
     end
 
     def render_view(model_hash, qualified_name, form: "", seconds: 120)

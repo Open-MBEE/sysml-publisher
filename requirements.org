@@ -790,8 +790,12 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
   pass through, unnamed elements included. The Mermaid text is written by
   this tool; its style constants are copied from OpenSysML's Mermaid writer
   (§10-8). When the target is a part (a =PartUsage= or a =PartDefinition=),
-  the figure is of the part: its box, its owned ports drawn inside it as
-  stadium nodes, and, for every connection its ports are on, each end of it
+  the figure is of the part: its box, its ports drawn inside it as stadium
+  nodes — the ones it owns and the ones it inherits, as the service answers
+  the part's members (KerML =Type::member=, GetSymbol's =symbol_members=
+  capability): own first, the inherited in inheritance order, a redefinition
+  masking what it redefines — and, for
+  every connection those ports are on, each end of it
   — an end on one of the part's ports anchored at the port's node, another
   end's leaf feature inside a box for its immediate owner, the owner drawn
   beside the part's box, or inside it when the model owns it there — with
@@ -802,7 +806,8 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
   by its metaclass
   (=«interface»= or =«connection»=) and its name, the ends joining it one
   edge each. A part with ports but no connections shows its ports and no edges;
-  a part with no ports fails the macro (MC-19). A drawn element whose
+  a part with no ports, own or inherited, fails the macro (MC-19). A drawn
+  element whose
   element has a page, other than the page the figure is drawn on, links to
   that page: the link is in the label's HTML, mermaid taking no click on a
   subgraph, and the figure's frontmatter states =securityLevel: loose= so

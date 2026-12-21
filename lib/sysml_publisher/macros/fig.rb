@@ -7,9 +7,10 @@ module SysmlPublisher
     # target is an interface or a part, by a Mermaid figure of it (MC-25):
     # an interface's figure shows the parts on its ends and the parts
     # between them and their common ancestor, each end's feature, and one
-    # edge per pair of ends; a part's figure shows its owned ports, and,
-    # for every connection they are on, the other ends' features and their
-    # owner parts. The figures are drawn by the site's mermaid.js in the
+    # edge per pair of ends; a part's figure shows its ports — the ones
+    # it owns and the ones it inherits — and, for every connection they
+    # are on, the other ends' features and their owner parts. The figures
+    # are drawn by the site's mermaid.js in the
     # look of OpenSysML's Mermaid interconnection form. Without a target
     # the page's element is used; a target is read as sysml-name reads it
     # (MC-8, MC-15). A resolvable target that is neither an interface nor
@@ -265,15 +266,17 @@ module SysmlPublisher
       end
 
       # part_figure is the figure of one part: the part's box with its
-      # owned ports drawn inside, and, for every connection its ports are
-      # on, each end of it: an end whose path references one of the part's
-      # ports anchors at that port's node; another end's leaf feature
-      # draws inside a box for its immediate owner, the owner beside the
-      # part's box, or inside it when the model owns it there. A
-      # connection with more than two ends is drawn as a node of its own,
-      # the ends joining it one edge each; two ends join directly, as the
-      # interface's figure draws. An end that connects nothing draws no
-      # node and no edge.
+      # ports drawn inside — the ones it owns and the ones it inherits,
+      # the inherited as KerML Type::member answers them, a redefinition
+      # masking what it redefines — and, for every connection its ports
+      # are on, each end of it: an end whose path
+      # references one of the part's ports anchors at that port's node;
+      # another end's leaf feature draws inside a box for its immediate
+      # owner, the owner beside the part's box, or inside it when the
+      # model owns it there. A connection with more than two ends is
+      # drawn as a node of its own, the ends joining it one edge each;
+      # two ends join directly, as the interface's figure draws. An end
+      # that connects nothing draws no node and no edge.
       def part_figure(name, part, meta)
         t = FigTree.new(of: name, roots: [], edges: [])
         root = FigNode.new(elem: part, kind: "«#{Figures.keyword(meta)}»",
@@ -292,8 +295,12 @@ module SysmlPublisher
           order << n
           n
         end
-        ports = Ports.ports_of(m, part)
-        raise Error, "has no ports; a figure needs at least one" if ports.empty?
+        # The ports drawn inside the part's box: the ones it owns and the
+        # ones it inherits, as all_members answers them (KerML
+        # Type::member) — own first, and no port a nearer one redefines
+        # (MC-25).
+        ports = Ports.ports_with_inherited(m, part)
+        raise Error, "has no ports, own or inherited; a figure needs at least one" if ports.empty?
 
         port_set = ports.to_h { |p| [p, true] }
         ports.each do |p|

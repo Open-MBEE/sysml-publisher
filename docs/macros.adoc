@@ -743,9 +743,12 @@ fails the macro (a placeholder and a warning), as does an interface whose
 ends' parts have no common ancestor.
 
 When the target is a part (a part usage or a part definition), the figure is
-of the part, not of one interface: the part's box carries its owned ports,
-each a rounded node inside it, and, for every connection those ports are on,
-each end of the connection draws — an end on one of the part's ports joins
+of the part, not of one interface: the part's box carries its ports — the
+ones it owns and the ones it inherits, as the service answers the part's
+members (KerML `Type::member`): own first, the inherited in inheritance
+order, a redefinition masking what it redefines — each a rounded node inside
+it, and, for every connection those ports are on, each end of the connection
+draws — an end on one of the part's ports joins
 at that port, another end's feature draws as a rounded node inside a box for
 the part owning it. A part the model owns inside the target draws inside the
 target's box; the other parts draw beside it, since the model does not own
@@ -757,7 +760,7 @@ and its name — where the model owns it (inside its nearest drawn box
 ancestor, the part's box included, else at the top of the figure), and each
 end joins it, one edge per end. A
 part with ports but no connections shows its ports and no
-edges; a part with no ports fails the macro.
+edges; a part with no ports, own or inherited, fails the macro.
 
 The figure needs no view in the model and no Graphviz: the tool writes the
 Mermaid source itself, in OpenSysML's style, and the site draws it. The

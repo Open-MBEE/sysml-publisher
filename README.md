@@ -231,7 +231,8 @@ arranged as the model's containment tree:
   metadata table, its three interfaces, its system diagram and its parts
   table.
 
-`sysml-fig` needs an interface, or a part with an owned port. The part pages
+`sysml-fig` needs an interface, or a part with a port — owned or inherited. The
+part pages
 in the example no longer ask for a figure — their skeleton is the library's —
 and only the four interface pages draw one. A part without ports that does ask
 for a figure leaves a placeholder and logs a warning; the run still succeeds.
@@ -496,7 +497,7 @@ the element that owns the representation.
 | `sysml-metadata-table::<metadata def>[]` | block | a table of that metadata's attributes on the element |
 | `sysml-value-table::[<element>][filter=<expression>]` | block | a table of the element's attributes and their values, its own first then those it inherits (the page's element without a target); `filter` keeps the rows the element-filter expression admits, as `sysml-member-list`'s does |
 | `sysml-view::[<view>][renderer=dot\|mermaid\|plantuml\|d2\|drawio]` | block | the view as OpenSysML renders it, in the renderer named: `dot` (the default) as an SVG picture, laid out by Graphviz's `dot`; `mermaid` in a `pre` the site's mermaid.js draws; `plantuml` and `d2` as a listing of their source; `drawio` as an SVG picture drawn by draw.io's export, its source where the machine has none. A table view is shown as a table by `dot` only |
-| `sysml-fig::[<element>][]` | block | a Mermaid figure of an interface or a part: an interface's ends' common ancestor as the frame with an edge per pair of ends, or a part with its owned ports and the connections they are on; a part without ports fails with a placeholder |
+| `sysml-fig::[<element>][]` | block | a Mermaid figure of an interface or a part: an interface's ends' common ancestor as the frame with an edge per pair of ends, or a part with its ports — owned and inherited, a redefinition masking what it redefines — and the connections they are on; a part without ports, own or inherited, fails with a placeholder |
 
 Inline macros go anywhere in text; block macros go on a line of their own.
 Without a target, `sysml-name`, `sysml-qualified-name`, `sysml-short-name`,
@@ -778,8 +779,8 @@ commands, settings, tests and packaging are documented in
 - a `sysml-value` or a `sysml-value-table` row whose attribute is composite
   (made of attributes of its own), shown as `[composite]`; one warning per
   page and macro;
-- a `sysml-fig` target that is a part without an owned port, shown as a
-  placeholder; one warning per page and macro;
+- a `sysml-fig` target that is a part without a port, own or inherited,
+  shown as a placeholder; one warning per page and macro;
 - a model with no documented elements at all: only the landing page is
   written, and the run still succeeds.
 
@@ -801,9 +802,10 @@ This is a first version.
   `drawio` is an image where draw.io's export runs, its source where the
   machine has none.
 - A failing macro leaves a placeholder and a warning; the run carries on.
-- The tool reads models through OpenSysML's SysML v2 API queries and element
-  reads, which are not in an OpenSysML release yet: it is built against a
-  development commit of OpenSysML.
+- The tool reads models through OpenSysML's SysML v2 API queries, element
+  reads and GetSymbol's members (a part figure's inherited ports come from
+  it, the `symbol_members` capability). Its reads are pinned to what a
+  service answers; the suite runs against v0.14.0.
 
 ## Third-party assets
 

@@ -13,9 +13,12 @@ module SysmlPublisher
     # sysml-view, and evaluate_subject because a service without it would
     # silently evaluate sysml-value against declared defaults instead of
     # the page's element.
+    # symbol_members: sysml-fig draws a part's inherited ports from what
+    # GetSymbol answers for its members (KerML Type::member); a service
+    # without it would silently draw the owned ports only.
     RequiredCapabilities = %w[
       parse_sources query element_properties render_view render_view_form
-      evaluate_subject
+      evaluate_subject symbol_members
     ].freeze
 
     # folder is a folder of *.sysml and *.kerml files, searched recursively

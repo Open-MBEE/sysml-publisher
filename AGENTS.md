@@ -74,7 +74,7 @@ lib/sysml_publisher/
   log.rb                    the structured logger: text and JSON formatters
   errors.rb                 Error, UsageError, DiagnosticsError
   model_folder.rb           reads the files' text, dials the Service, splits diagnostics
-  client.rb                 the six RPCs the tool needs, shaped for the read layer
+  client.rb                 the RPCs the tool needs, shaped for the read layer
   grpc/                     the generated protobuf/gRPC stubs (sysml_pb.rb, sysml_services_pb.rb)
   model.rb                  the read layer over the parsed model (the sysml package's role)
   tree.rb                   which elements get pages, inheritance, names, paths (PG-*, PT-*)
@@ -128,7 +128,8 @@ editors/vscode/             the VS Code extension: the WASM engine, the preview
         │                                     .kerml documents carry LanguageKerML)
         ▼                            the model is parsed and held by the service
         │  capabilities checked once: parse_sources, query, element_properties,
-        │  render_view, render_view_form, evaluate_subject (ER-1 when missing)
+        │  render_view, render_view_form, evaluate_subject, symbol_members
+        │  (ER-1 when missing)
         │  diagnostics: errors stop the run (ER-2); Query(all elements)
         │  -> ElementCount, Tops, own ids              (the client kept open)
         ▼
@@ -171,9 +172,11 @@ sends them to the service at `api:` as the documents of one `ParseSources`,
 each named by its path (`.kerml` documents carry `LanguageKerML`), so
 cross-file references resolve (DS-2). It checks the service's capabilities
 once before parsing (`parse_sources`, `query`, `element_properties`,
-`render_view`, `render_view_form`, `evaluate_subject` — a service without
-the last two would silently change `sysml-value`'s and `sysml-view`'s
-answers), fails ER-1 with the address when it cannot reach the service or a
+`render_view`, `render_view_form`, `evaluate_subject`, `symbol_members` —
+a service without `render_view_form` or `evaluate_subject` would silently
+change `sysml-view`'s and `sysml-value`'s answers, and one without
+`symbol_members` would draw `sysml-fig`'s part figures from the owned ports
+only), fails ER-1 with the address when it cannot reach the service or a
 capability is missing, and, when the preflight passes, logs a DEBUG
 `service ready` record with the address, the service's version and the
 capabilities it answered (ER-1), so the log pins what served the run. It
@@ -194,15 +197,19 @@ macros' indexes).
   by every name it was asked by. `Ref` (a `Data` object: `id`,
   `qualified_name`, `metaclass`) is an element reference; `Ref#name` is the
   unquoted last segment.
-- **client.rb** is the tool's client of the service: the six RPCs the tool
+- **client.rb** is the tool's client of the service: the RPCs the tool
   needs (dial, capabilities, ParseSources, Query, ElementProperties,
-  Evaluate, RenderView), shaped for the read layer, each with a deadline.
+  GetSymbol, Evaluate, RenderView), shaped for the read layer, each with a
+  deadline.
   The generated stubs (`grpc/`) stay generic; OpenSysML's wire quirks are
   handled here (§13). Not safe for concurrent use (the property cache).
 - **Element facts** (`model.rb`), for any element, page or not: `name`
   (derived: redefinitions borrow names), `short_name`, `qualified_name`
   (positional name `M::@2` for an unnamed element, counted in the owner's
-  `ownedMember`), `owner`, `members`, `types`, `docs`, `representations`,
+  `ownedMember`), `owner`, `members`, `all_members` (the members KerML
+  Type::member holds, as GetSymbol answers them — owned first, then the
+  inherited, a redefinition masking what it redefines; capability
+  `symbol_members`), `types`, `docs`, `representations`,
   `generals` (all owned specializations), `specializes` (transitive typing,
   subclassification or subsetting over `generals`; `sysml-member-list`),
   `redefined`. `generals` of a library element are none and unread (§13,
@@ -515,7 +522,7 @@ The macros, one file each in `macros/`:
 | `sysml-member-list::[<element>][]` | block | ulist of the element's owned members minus annotations and multiplicities; links to members that have pages; `filter=<expression>` (also the second positional, after `rep`) judged per member as `expose` judges one; a kind name is no target (fails, says to write `filter="@SysML::<kind>"`); `rep` (first positional, MC-33) |
 | `sysml-iface-ends::[<element>][]` | block | ulist of owned ends (`isEnd`): the connected feature from its reference subsetting (a chaining path), segments linked; the end named `source` first; `depth` (second positional): last n segments of the path, `all` the whole path; `name` (default `short`) |
 | `sysml-ifaces::[<element>][]` | block | ulist of the connections the target's owned `PortUsage` members are on: one item per connection, its name linked, ` -> `, then the distinct other ends' parts, linked; no ports or none referenced: line dropped; a target that is not a part fails |
-| `sysml-fig::[<element>][]` | block | a figure of the target as Mermaid (MC-25), drawn in the browser by the site's mermaid.js; an interface's ends' common ancestor as the frame, or a part with its owned ports and the connections they are on; links in labels' HTML; no target: the context element |
+| `sysml-fig::[<element>][]` | block | a figure of the target as Mermaid (MC-25), drawn in the browser by the site's mermaid.js; an interface's ends' common ancestor as the frame, or a part with its ports, owned and inherited (KerML Type::member, `all_members`), and the connections they are on; links in labels' HTML; no target: the context element |
 | `sysml-metadata-table::<def>[]` | block | table per MetadataUsage; bound value, else def value, else "(no value)" |
 | `sysml-value-table::[<element>][filter=<expression>]` | block | table of the element's attributes, own first then inherited nearest-first; values evaluated with the element as subject, shown as `sysml-value` shows one; names link to their pages; no rows → line dropped |
 | `sysml-view::[<view>][renderer=<renderer>]` | block | the host renders the view by qualified name; `renderer` (`dot` default, `mermaid`, `plantuml`, `d2`, `drawio`, MC-21): `dot` → image block, `drawio` → image block drawn by draw.io's export (`-drawio`), its source listing when the machine has none, `mermaid` → a `<pre class="mermaid">` pass, `plantuml` and `d2` → source listing; a table view → table, `dot` only; no target: the context element, must be a view |

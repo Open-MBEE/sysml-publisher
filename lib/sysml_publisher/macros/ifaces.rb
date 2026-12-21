@@ -88,6 +88,17 @@ module SysmlPublisher
         m.members(id).select { |r| r.metaclass == "PortUsage" }.map(&:id)
       end
 
+      # ports_with_inherited are the ports of element id, own or inherited:
+      # what Model#all_members answers for the element (KerML Type::member,
+      # capability symbol_members), filtered to the port usages. The
+      # service answers the owned members in declaration order, then the
+      # inherited in inheritance order, a redefinition masking what it
+      # redefines, so the ports come own first and no port a nearer one
+      # redefines is among them (MC-25).
+      def ports_with_inherited(m, id)
+        m.all_members(id).filter_map { |mem| mem.id if mem.kind == "portUsage" }
+      end
+
       # partners_of are the parts on the other ends of con, distinct: the
       # ends that reference none of the target's ports, each the owner of
       # the end's leaf feature, deduplicated. A self-loop, all ends on the

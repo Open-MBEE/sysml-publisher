@@ -308,14 +308,108 @@ BODY
         assert_includes html, '<div class="sysml-failed">'
       end
 
-      # A part without ports has nothing to figure: the macro fails
-      # (MC-19).
+      # A part without ports, own or inherited, has nothing to figure: the
+      # macro fails (MC-19).
       def test_a_part_without_ports_fails
         html, warnings = convert("sysml-fig::vehicle[]")
         assert_equal 1, warnings.length
-        assert_equal "F::vehicle: sysml-fig::vehicle[]: has no ports; a figure needs at least one",
+        assert_equal "F::vehicle: sysml-fig::vehicle[]: has no ports, own or inherited; a figure needs at least one",
                      warnings[0].to_s
         assert_includes html, '<div class="sysml-failed">'
+      end
+
+      # A part's figure draws the ports it inherits too: the part's ports,
+      # own and inherited, as the service answers its members (KerML
+      # Type::member, MC-25) — own first, the inherited in inheritance
+      # order, a redefinition masking what it redefines — and the
+      # connections those inherited ports are on, an end on an inherited
+      # port anchored at the port's node. A connection names the port
+      # element, however it is written — heir.bp is base's bp — so the
+      # figure of the base shows it as well.
+      def test_a_part_figures_its_inherited_ports
+        b_heir = <<BODY
+  subgraph n0 ["`*«part»*
+**heir**`"]
+    direction LR
+    n1("`*«port»*
+**own**`")
+    n2("`*«port»*
+**bp**`")
+  end
+  subgraph n3 ["`*«part»*
+**helper**`"]
+    direction LR
+    n4("`*«port»*
+**demand**`")
+  end
+  n2 === n4
+  linkStyle 0 stroke-width:3px
+BODY
+        b_base = <<BODY
+  subgraph n0 ["`*«part»*
+**base**`"]
+    direction LR
+    n1("`*«port»*
+**bp**`")
+  end
+  subgraph n2 ["`*«part»*
+**helper**`"]
+    direction LR
+    n3("`*«port»*
+**demand**`")
+  end
+  n1 === n3
+  linkStyle 0 stroke-width:3px
+BODY
+        b_closer = <<BODY
+  subgraph n0 ["`*«part»*
+**closer**`"]
+    direction LR
+    n1("`*«port»*
+**rbp**`")
+  end
+  subgraph n2 ["`*«part»*
+**helper**`"]
+    direction LR
+    n3("`*«port»*
+**demand**`")
+  end
+  n1 === n3
+  linkStyle 0 stroke-width:3px
+BODY
+        b_replacement = <<BODY
+  subgraph n0 ["`*«part»*
+**replacement**`"]
+    direction LR
+    n1("`*«port»*
+**own2**`")
+    n2("`*«port»*
+**rbp**`")
+  end
+  subgraph n3 ["`*«part»*
+**helper**`"]
+    direction LR
+    n4("`*«port»*
+**demand**`")
+  end
+  n2 === n4
+  linkStyle 0 stroke-width:3px
+BODY
+        cases = [
+          ["a part with an inherited port and the connection on it", "heir", "F::heir",
+           b_heir + cls(%w[n0 n3], %w[n1 n2 n4])],
+          ["the base's port and the connection written through a specializing part", "base", "F::base",
+           b_base + cls(%w[n0 n2], %w[n1 n3])],
+          ["a redefinition folds the port it redefines", "closer", "F::closer",
+           b_closer + cls(%w[n0 n2], %w[n1 n3])],
+           ["inherited through the redefining definition", "replacement", "F::replacement",
+            b_replacement + cls(%w[n0 n3], %w[n1 n2 n4])]
+        ]
+        cases.each do |(name, target, iface, body)|
+          html, warnings = convert("sysml-fig::#{target}[]")
+          assert_empty warnings, name
+          assert_equal fig_source(iface, body), mermaid_of(html), name
+        end
       end
 
       # A figure is a pass block the document's converter writes (MC-25):

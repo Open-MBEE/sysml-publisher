@@ -72,6 +72,7 @@ module SysmlPublisher
       @tops = []
       @cache = {} # element id (and every name it was asked by) => cache entry
       @own = {}   # the ids of the model's own elements, from read_index
+      @members_cache = {} # element id => the members GetSymbol answered
       @stats = Stats.zero
     end
 
@@ -302,6 +303,48 @@ module SysmlPublisher
     # members are the element's owned members, in declaration order.
     def members(id)
       props(id, "ownedMember").refs("ownedMember")
+    end
+
+    # all_members are the members the element has (KerML Type::member), as
+    # GetSymbol answers them (capability symbol_members): its owned members
+    # in declaration order, then the members it inherits, in inheritance
+    # order, a redefinition masking what it redefines and a private member
+    # of a supertype not inherited. Library members are withheld. Cached
+    # per element, so asking again costs nothing.
+    def all_members(id)
+      raise Error, "the model is closed" unless @client
+
+      cached = @members_cache[id]
+      return cached if cached
+
+      @stats.reads += 1
+      begin
+        # GetSymbol reads an element form id; props resolves the id the
+        # element was asked by — a form id, a qualified name or a
+        # positional one — to the element's own, and caches it.
+        eid = props(id, "name").element.id
+        from = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        s = @client.symbol(@parsed.model_hash, eid)
+        slow("slow read", from, element: qualified_name(s.id), properties: "members")
+      rescue Client::NoSuchElementError
+        raise NoSuchElementError, id
+      rescue Client::CallError => e
+        raise Error, "reading #{id}: #{e.message}"
+      end
+      # GetSymbol spells a member's id as a qualified or positional path
+      # (F::heir::own, F::base::bp, F::heir::@0), and the read layer keys
+      # every id in its element form (F__heir): each member is read once
+      # to its form id, a props read the name read most members already
+      # carry.
+      members = s.members.map do |mem|
+        next mem if mem.id.empty?
+
+        Client::Member.new(id: props(mem.id, "name").element.id, name: mem.name,
+                           kind: mem.kind, inherited: mem.inherited,
+                           inherited_from: mem.inherited_from)
+      end
+      @members_cache[eid] = members
+      @members_cache[id] = members
     end
 
     # types are the element's types, in declaration order, those a usage

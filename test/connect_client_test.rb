@@ -48,6 +48,19 @@ module SysmlPublisher
       ModelFolder::RequiredCapabilities.each { |c| assert b.has?(c) }
     end
 
+    # DS-5: a symbol read answers the same members, own and inherited —
+    # VT::custom is a usage typed by Pump, which redefines Base's mass, so
+    # the answer carries the redefinition masking too.
+    def test_symbol_answers_the_same_members
+      id = @grpc.element_properties(grpc_hash, "VT::custom", ["name"]).element.id
+      a = @grpc.symbol(grpc_hash, id)
+      b = @connect.symbol(connect_hash, id)
+      assert_equal a.id, b.id
+      assert_equal a.kind, b.kind
+      assert_equal a.withheld_library_members, b.withheld_library_members
+      assert_equal a.members, b.members
+    end
+
     # DS-5: a parse answers the same model hash and the same diagnostics,
     # each diagnostic the same severity, message and location.
     def test_parse_sources_answers_the_same_model
