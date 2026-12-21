@@ -391,11 +391,13 @@ module SysmlPublisher
                       %(<script type="application/json" id="sysml-tree-data">),
                       %(<script src="../../assets/wunderbaum.umd.min.js" defer></script>),
                       %(<link rel="stylesheet" href="../../assets/wunderbaum.css">))
-      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE].each do |name|
+      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE
+         bootstrap-icons.woff2 bootstrap-icons.LICENSE].each do |name|
         assert s.files.key?("assets/#{name}"), "assets/#{name} is not shipped"
       end
       css = s.files["assets/layout.css"]
       assert_includes css, ".sidebar-js .sidebar-filter"
+      assert_includes css, "bootstrap-icons" # the expander chevrons' font (SB-6)
       js = s.files["assets/sidebar.js"]
       assert_includes js, "new mar10.Wunderbaum"
       assert_includes js, "isFilterActive"

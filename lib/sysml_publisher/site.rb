@@ -119,8 +119,10 @@ module SysmlPublisher
         s.files["assets/#{name}"] = File.read(File.join(assets, name))
       end
       # The tree widget (SB-6, SB-10) goes with the site always: the tree
-      # is on every page (SB-1). Its licence sits beside it.
-      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE].each do |name|
+      # is on every page (SB-1). Its licence sits beside it, and the font
+      # its expander chevrons are drawn in (SB-6).
+      %w[wunderbaum.umd.min.js wunderbaum.css wunderbaum.LICENSE
+         bootstrap-icons.woff2 bootstrap-icons.LICENSE].each do |name|
         s.files["assets/#{name}"] = File.read(File.join(assets, name))
       end
       # The mermaid.js asset goes with the site only when a page shows a

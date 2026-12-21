@@ -436,7 +436,10 @@ site/
 ├── assets/                         asciidoctor.css, layout.css, sidebar.js,
 │                                   sort.js, the Wunderbaum tree widget
 │                                   (wunderbaum.umd.min.js, wunderbaum.css,
-│                                   wunderbaum.LICENSE), mermaid.min.js when a
+│                                   wunderbaum.LICENSE) and the Bootstrap Icons
+│                                   font its expander chevrons are drawn in
+│                                   (bootstrap-icons.woff2, bootstrap-icons.LICENSE),
+│                                   mermaid.min.js when a
 │                                   page shows a figure, and Material Icons'
 │                                   and Material Symbols' fonts (with
 │                                   licences) when a page shows an icon in

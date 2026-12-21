@@ -262,7 +262,10 @@
   the server's own markup: a =details= whose =summary= carries the
   item's link, drawn as a branch with a chevron that turns down when
   the item is open; the branches on the current page's path are open
-  and the others closed; the page keeps the default state.
+  and the others closed; the page keeps the default state. The
+  widget's expander chevrons are drawn in the Bootstrap Icons font
+  (=bootstrap-icons.woff2=, MIT, 1.11.3), which ships with the site
+  always, its licence beside it.
 - SB-7 :: An element may give its page a sidebar icon with a =@Publisher=
   metadata usage (=model/libraries/Adoc.sysml=): =icon=, the ligature name
   of a glyph in the icon font the site ships with (Material Icons by

@@ -100,6 +100,10 @@ lib/sysml_publisher/
                             Wunderbaum tree widget, MIT, v0.15.0; SB-6, SB-10;
                             written with the site always — the tree is on every
                             page),
+                            bootstrap-icons.woff2 + .LICENSE (Bootstrap Icons,
+                            MIT, 1.11.3 — the font the widget's expander
+                            chevrons are drawn in; SB-6; written with the site
+                            always),
                             mermaid.min.js (Mermaid 12, MIT; MC-25; written with the site
                             only when a page shows a figure),
                             material-icons.woff2 + .LICENSE (Material Icons, Apache 2.0;

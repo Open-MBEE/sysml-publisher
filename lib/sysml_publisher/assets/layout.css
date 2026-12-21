@@ -182,6 +182,33 @@
 }
 .sidebar .wunderbaum .wb-row.empty span.wb-title a { color: rgba(0, 0, 0, .6); }
 .sidebar .wunderbaum .wb-row.wb-active { background: rgba(0, 0, 0, .06); }
+/* The tree widget's expander chevrons (SB-6) and status glyphs are drawn
+   in the Bootstrap Icons font (bootstrap-icons.woff2, MIT, 1.11.3), which
+   ships with the site; the widget's expander classes ask for these four
+   glyphs, the font's own rules the essentials of. */
+@font-face {
+  font-display: block;
+  font-family: "bootstrap-icons";
+  src: url("bootstrap-icons.woff2") format("woff2");
+}
+.bi::before,
+[class^="bi-"]::before,
+[class*=" bi-"]::before {
+  display: inline-block;
+  font-family: bootstrap-icons !important;
+  font-style: normal;
+  font-weight: normal !important;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+  vertical-align: -.125em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.bi-chevron-down::before { content: "\f282"; }
+.bi-chevron-right::before { content: "\f285"; }
+.bi-exclamation-triangle::before { content: "\f33b"; }
+.bi-question-circle::before { content: "\f505"; }
 /* The filter box (SB-10): the widget's input, wired to the tree — what
    does not match the typed text is hidden, the ancestors of the matches
    stay, the matches are highlighted. A page whose script does not run

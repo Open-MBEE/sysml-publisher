@@ -292,7 +292,8 @@ module SysmlPublisher
         assert_match(/msg="site published" pages=0/, log)
         files = Dir.glob(File.join(out, "**", "*"), File::FNM_DOTMATCH)
                    .select { |p| File.file?(p) }.map { |p| p.delete_prefix("#{out}/") }.sort
-        assert_equal [".sysml-publish", "assets/asciidoctor.css", "assets/layout.css",
+        assert_equal [".sysml-publish", "assets/asciidoctor.css", "assets/bootstrap-icons.LICENSE",
+                      "assets/bootstrap-icons.woff2", "assets/layout.css",
                       "assets/sidebar.js", "assets/sort.js", "assets/wunderbaum.LICENSE",
                       "assets/wunderbaum.css", "assets/wunderbaum.umd.min.js",
                       "index.html", "site.json"], files

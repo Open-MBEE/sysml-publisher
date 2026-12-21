@@ -17,7 +17,8 @@
   and their open states remembered as before (SB-6), the whole tree
   with the current page marked (SB-1..3), the pages' icons (SB-7, SB-8)
   and real links (SB-2) unchanged. Without the script the server's
-  markup itself is the sidebar, as it was.
+  markup itself is the sidebar, as it was. The site ships the Bootstrap
+  Icons font (1.11.3, MIT) the widget's expander chevrons are drawn in.
 - The metadata table (sysml-metadata-table, MC-13) shows the metadata the
   element inherits too: the element's own usages of the named def first,
   then the ones it inherits — the usages of its supertypes, nearest first,
