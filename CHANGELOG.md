@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 — 2026-12-21
 
 ### Changed
+- The image's sysml-grpc is built from OpenSysML v0.14.0 (was v0.13.0): a
+  tagged release that carries the nightly of 2026-12-15 the tool's reads
+  were verified against, with no breaking gRPC schema change. The full
+  test suite passes against a v0.14.0 service.
 - PG-11 is dropped: a line written directly under a representation's
   document title is Asciidoctor's document-header metadata again, and
   is swallowed silently — the renderer no longer separates the title

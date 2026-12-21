@@ -13,7 +13,7 @@
 # CMD's -model/-out, e.g. -v, -log-format json, -title via a config file).
 FROM golang:1.27-alpine AS service
 RUN GOBIN=/out go install -trimpath \
-    github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.13.0
+    github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.0
 
 FROM ruby:3.4-slim
 # dot lays sysml-view diagrams out; ca-certificates for a remote -api
