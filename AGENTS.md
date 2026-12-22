@@ -90,7 +90,9 @@ lib/sysml_publisher/
   macros.rb                 requires every macro; the sysml-* macro names as constants
   macros/                   one file per macro; names.rb (element lookup), kinds.rb,
                             metadata.rb (metadata index), req_index.rb (requirement
-                            satisfies and derivations, MC-28..MC-32)
+                            satisfies and derivations, MC-28..MC-32),
+                            specials_of.rb (the reverse index of specializations,
+                            MC-36)
   templates/page.html.erb   the page template (ERB)
   assets/                   asciidoctor.css (Asciidoctor default, MIT), layout.css,
                             sort.js (table sorting in the browser, SB-4),
@@ -473,11 +475,13 @@ importing only public names. Shared machinery in `macros/macros.rb`:
   warnings name it (MC-7, MC-19), wherever in model text the macro runs.
 - **Env** is what the macros of one rendering share — the rendering's
   context, the model, the host's `pages`, the name index, the metadata
-  index and the lazily built kind index and connection index (the
+  index and the lazily built kind index, connection index (the
   whole-model reverse index of ports to connections, `sysml-ifaces`,
-  MC-23). Macros read the model only through `Model` (`props`, `query`,
-  the element facts, `evaluate`), never a raw element map, and never
-  through the page tree.
+  MC-23) and specials index (the whole-model reverse index of elements to
+  the elements that specialize them, `sysml-specials-of`, MC-36). Macros
+  read the model only through `Model` (`props`, `query`, the element
+  facts, `evaluate`), never a raw element map, and never through the page
+  tree.
 - **Links (MC-18)**: `Env#link_to(parent, from, to, text)` builds an
   Asciidoctor anchor node carrying `AttrLink` (`sysml-link`, the target
   element's id), converted at once by the document's converter: html5
@@ -571,6 +575,7 @@ The macros, one file each in `macros/`:
 | `sysml-satisfied-by::[<element>][]` | block | ulist of each satisfy's `satisfyingFeature`, else its owner, deduped, linked; empty → line dropped; a non-requirement target fails (MC-30); `rep` |
 | `sysml-satisfies::[<element>][]` | block | ulist of the requirements whose satisfy's satisfier-or-owner is the target (MC-30's reverse), linked, each followed by the requirement's doc (`doc=false` or the second positional `false` leaves it off); empty → line dropped; `rep` overrides `doc` |
 | `sysml-assumptions::[<element>][]` | block | ulist of the target's `assume constraint` members, each `name: doc`; no items → line dropped; a non-requirement target fails (MC-31); `rep` |
+| `sysml-specials-of::[<element>][]` | block | nested ulist of the elements that specialize the target — every specialization relationship of the model whose `general` is it, whatever kind (typing, subsetting, reference subsetting, redefinition, subclassification, specialization); a specialist's own specialists nest under it, an element reachable through two specialists appears under each; library elements not listed; `kind=<kinds>` narrows the kinds (unknown kind fails); empty → line dropped (MC-36); `rep` |
 | `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute; the positional attributes name the metadata defs to show — those defs' attributes alone the columns when any are given, the filter def's when none are |
 
 Failure policy (MC-19): a macro that cannot do what the user wrote leaves

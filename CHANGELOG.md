@@ -11,6 +11,15 @@
   reaches the page only escaped.
 
 ### Added
+- `sysml-specials-of::[<element>][]` (MC-36): the elements that
+  specialize the element the target names — every specialization
+  relationship of the model whose general is it, whatever kind (typing,
+  subsetting, reference subsetting, redefinition, subclassification,
+  specialization) — as a nested bullet list: a specialist's own
+  specialists nest under it, an element that reaches the element through
+  two specialists appears under each. The `kind` attribute narrows the
+  kinds shown; `rep` builds each item's text from a representation (as
+  the other list macros take it, MC-33).
 - The preview skips a publish that would write the same site (EX-6):
   the engine keeps across publishes what the model files and the macro
   plugins contained when it last read them, and a watcher tick whose

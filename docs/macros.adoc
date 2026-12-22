@@ -309,9 +309,10 @@ list as real markup. On the page of another element,
 [[rep-attribute]]
 == The rep attribute of the list macros
 
-The eight list macros — `sysml-member-list`, `sysml-iface-ends`,
+The nine list macros — `sysml-member-list`, `sysml-iface-ends`,
 `sysml-ifaces`, `sysml-derived-from`, `sysml-derives`,
-`sysml-satisfied-by`, `sysml-satisfies` and `sysml-assumptions` — take an
+`sysml-satisfied-by`, `sysml-satisfies`, `sysml-assumptions` and
+`sysml-specials-of` — take an
 attribute `rep` naming a representation language, written named
 (`sysml-member-list::[rep=adoc]`) or as the first positional one
 (`sysml-member-list::[adoc]`). With it, each list item is built from the
@@ -1314,6 +1315,47 @@ documentation appears when the export includes it.
 Syntax:: `sysml-assumptions::[]`, `sysml-assumptions::<requirement>[]`
 Attributes:: `rep` (also the first positional attribute), see
 <<rep-attribute>>
+
+=== sysml-specials-of
+
+Block macro, on a line of its own. The elements that specialize this one,
+as a nested list: every specialization relationship of the whole model
+whose general is the element, whatever kind it is — a usage typed by it
+(`part p : P`), one written `:>` or `:>>` it, a definition written `:>` it.
+The specialists of a specialist nest under it, so a chain nests; an
+element that reaches the element through two specialists appears under
+each. Every name links to its element's page when it has one; the
+standard library's elements are never listed.
+
+The `kind` attribute narrows the specializations shown: a comma-separated
+list, compared in any letter case, of `typing`, `subsetting`, `reference`,
+`redefinition`, `subclassification` and `specialization` — also accepted
+written as the metaclass name (`FeatureTyping`, `Subsetting`,
+`ReferenceSubsetting`, `Redefinition`, `Subclassification`,
+`Specialization`). Without it every kind shows. A value naming no kind
+fails the macro.
+
+[source,sysml]
+----
+part def Vehicle;
+part def Car :> Vehicle;
+part def SportsCar :> Car;
+part fleet {
+	part v : Vehicle;
+	part spare :> v;
+}
+----
+
+On `Vehicle`'s page, `sysml-specials-of::[]` lists `Car` — with
+`SportsCar` nested under it — and `v`, with `spare` nested under it;
+`sysml-specials-of::[kind=subclassification]` lists `Car` with
+`SportsCar` under it alone, `sysml-specials-of::[kind=typing]` lists `v`
+alone.
+
+Syntax:: `sysml-specials-of::[]`, `sysml-specials-of::<element>[]`,
+`sysml-specials-of::<element>[[kind=…]]`
+Attributes:: `rep` (also the first positional attribute), see
+<<rep-attribute>>; `kind`
 
 === A requirement's page composed of the macros
 

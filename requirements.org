@@ -982,7 +982,8 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
 - MC-33 :: The block macros =sysml-member-list= (MC-12), =sysml-iface-ends=
   (MC-17), =sysml-ifaces= (MC-23), =sysml-derived-from= (MC-28),
   =sysml-derives= (MC-29), =sysml-satisfied-by= (MC-30),
-  =sysml-assumptions= (MC-31) and =sysml-satisfies= (MC-32) take an
+  =sysml-assumptions= (MC-31), =sysml-satisfies= (MC-32) and
+  =sysml-specials-of= (MC-36) take an
   attribute =rep= naming a representation language, written named
   (=[rep=adoc]=) or as the first positional one (=[adoc]=). With =rep=,
   each list item shall be built from the representation in that language
@@ -1048,6 +1049,38 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
   macros already use shall be refused when the file registers it (CLI-10,
   exit 1, naming the name); any other name — =sysml-*= included — is the
   user's.
+- MC-36 :: The block macro =sysml-specials-of::[<element>][]= shall be
+  replaced by a nested bullet list of the elements that specialize the
+  element the target names, the macro's element without one (MC-2), named
+  as for =sysml-name= (MC-15). Every specialization relationship any
+  element of the model owns whose =general= is the element contributes an
+  item, whatever kind of specialization it is, so typing (a usage typed
+  by the element), subsetting and reference subsetting (a usage written
+  =:>= it), redefinition (a usage written =:>>= it), subclassification (a
+  definition written =:>= it) and specialization all show. Each item is
+  linked to its page (MC-18); the specialists of a specialist nest under
+  it, so a chain nests transitively; an element that reaches the element
+  through two specialists appears under each; the walk is cycle-safe.
+  Elements of the standard library are not listed. Without a =kind=
+  attribute every kind of specialization shows; with it (a named
+  attribute) only the named kinds show: =kind= accepts a comma-separated list, compared in any
+  letter case, of =typing=, =subsetting=, =reference=,
+  =redefinition=, =subclassification= and =specialization=, each also
+  accepted written as its metaclass name; a value naming no kind shall
+  fail the macro (MC-19). An empty list drops the macro line (MC-12); a
+  target that names no element fails the macro (MC-19). With the =rep=
+  attribute (MC-33) each item's text shall be the item's element's
+  representation in that language instead.
+  The specializations are found by searching the model once, a reverse
+  index of elements to their specialists built on first use and shared by
+  every page (MC-3), over the specialization relationships elements own
+  (each element's =ownedSpecialization= read once, the relationship's
+  =general= read through it, the kind the relationship's metaclass names
+  — =FeatureTyping=, =Subsetting=, =Redefinition=, =Subclassification=,
+  =ReferenceSubsetting=, =Specialization=), each edge once; the derived
+  =type= answer is not used, since it cannot say which kind of
+  specialization each type came by, and the specializations semantic
+  metadata implies export as no relationship (§13, 20).
 * Open questions
 - TBD-9 :: (Decided: 3, behind the interface of a view renderer host —
   =Views= and =RendererViews= in the Ruby implementation — with =dot

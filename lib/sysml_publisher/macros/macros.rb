@@ -296,6 +296,7 @@ module SysmlPublisher
             Macros.register_satisfied_by(owner)
             Macros.register_satisfies(owner)
             Macros.register_assumptions(owner)
+            Macros.register_specials_of(owner)
             Macros.register_member_list(owner)
             Macros.register_iface_ends(owner)
             Macros.register_ifaces(owner)

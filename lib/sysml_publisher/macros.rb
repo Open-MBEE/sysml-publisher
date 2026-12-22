@@ -21,6 +21,7 @@ require "sysml_publisher/macros/req_index"
 require "sysml_publisher/macros/req_env"
 require "sysml_publisher/macros/requirements"
 require "sysml_publisher/macros/satisfies"
+require "sysml_publisher/macros/specials_of"
 require "sysml_publisher/macros/iface_ends"
 require "sysml_publisher/macros/ifaces"
 require "sysml_publisher/macros/fig"
@@ -40,7 +41,7 @@ module SysmlPublisher
     Builtin = [
       Name, ShortName, QualifiedName, Doc, Rep, MemberList, IfaceEnds,
       Ifaces, Fig, View, Catalog, MetadataTable, ValueTable, Value,
-      DerivedFrom, Derives, SatisfiedBy, Satisfies, Assumptions
+      DerivedFrom, Derives, SatisfiedBy, Satisfies, Assumptions, SpecialsOf
     ].freeze
 
     # load_file evaluates the Ruby file of the user's own macros (CLI-10)
