@@ -3,62 +3,64 @@
 // macro warnings are warnings; each carries the file:line the record
 // names, resolved against the workspace the run published.
 //
-// The run's publish attempts decide what replaces what. A successful
-// publish ("site published", "site republished") is a clean verdict on
-// the model as it was: the warnings shown come from that publish's own
-// records, and the errors of any failed attempt before it are gone. A
-// failed republish keeps the published site, so the warnings of the
-// last good publish stay on screen; the failed attempt's model errors
-// are added — never silently dropped, for the user must see why the
-// site stopped following the model. A warning that names no place (a
-// macro the Sources machinery could not locate, MC-19) is left off:
-// there is no document to put it on.
+// What replaces what is the warnings ledger's (src/warnLedger.ts,
+// EX-3): a successful publish is a clean verdict on the model as it was
+// — the shown warnings become that publish's own, and the errors of
+// any failed attempt before it are gone. A publish that generated one
+// page (the update command, EX-11) parsed the model whole and converted
+// its page alone, so it replaces the model's warnings wholesale and
+// only its own page's macro warnings — the other pages' shown warnings
+// stay, the way the published site keeps the pages it did not rewrite.
+// A failed republish keeps the last good publish's warnings and adds
+// the failed attempt's model errors — the rule the published site
+// itself follows (CLI-11). A warning that names no place (a macro the
+// Sources machinery could not locate, MC-19) is left off: there is no
+// document to put it on.
 
 import * as path from "path";
 import * as vscode from "vscode";
 import { LogRecord } from "./log";
+import { WarnLedger } from "./warnLedger";
 
 export class Diagnostics {
   private readonly errors = vscode.languages.createDiagnosticCollection("SysML Preview (errors)");
   private readonly warnings = vscode.languages.createDiagnosticCollection("SysML Preview (warnings)");
-  private attempt: LogRecord[] = []; // the model errors of the current attempt
-  private clean: LogRecord[] = [];   // the warnings of the last good publish
+  private readonly ledger = new WarnLedger();
 
   onRecords(records: readonly LogRecord[], workspace: vscode.WorkspaceFolder): void {
     for (const r of records) {
-      if (r.msg === "model error") {
-        this.attempt.push(r);
-      } else if (isDiagnosticWorthy(r)) {
-        this.clean.push(r);
-      } else if (r.msg === "site published" || r.msg === "site republished") {
-        // The publish succeeded: its own warnings are the whole truth.
+      const verdict = this.ledger.observe(r);
+      if (!verdict) {
+        continue;
+      }
+      if (verdict.kind === "failed") {
+        // The failed attempt's model errors go beside the warnings that
+        // stay (CLI-11); the attempt's own warnings were dropped.
+        this.apply(this.ledger.takeErrors(), workspace, this.errors);
+      } else {
+        // A success — whole or one page — is a clean verdict: the
+        // model parsed, so the errors are gone, and the shown
+        // warnings are the ledger's (the page publish's own page
+        // refreshed among the pages that stay).
         this.errors.clear();
-        this.attempt = [];
         this.warnings.clear();
-        const all = this.clean;
-        this.clean = [];
-        this.apply(all, workspace, this.warnings);
-      } else if (r.msg.startsWith("publishing failed") || r.msg.startsWith("republishing failed")) {
-        this.finalizeAttempt(workspace);
+        this.apply(this.ledger.warnings, workspace, this.warnings);
       }
     }
   }
 
-  // finalizeAttempt puts the current attempt's model errors on screen;
+  // finalizeAttempt puts the failed attempt's model errors on screen;
   // the extension calls it when a run exits nonzero, in case its
   // records were not enough (a usage error closes without a
   // "publishing failed" record).
   finalizeAttempt(workspace: vscode.WorkspaceFolder): void {
-    const errs = this.attempt;
-    this.attempt = [];
-    this.apply(errs, workspace, this.errors);
+    this.apply(this.ledger.takeErrors(), workspace, this.errors);
   }
 
   clear(): void {
     this.errors.clear();
     this.warnings.clear();
-    this.attempt = [];
-    this.clean = [];
+    this.ledger.clear();
   }
 
   dispose(): void {
@@ -82,17 +84,6 @@ export class Diagnostics {
       into.set(vscode.Uri.file(file), existing.concat(diags));
     }
   }
-}
-
-// isDiagnosticWorthy is a record that names a place in the model's
-// files: a model warning ("model warning", diagnostic=...) or a macro
-// warning (msg the message, page, macro and location the fields apart,
-// CLI-6).
-function isDiagnosticWorthy(r: LogRecord): boolean {
-  if (r.msg === "model warning" && typeof r.diagnostic === "string") {
-    return true;
-  }
-  return r.level === "warn" && typeof r.macro === "string" && typeof r.location === "string";
 }
 
 // diagnosticOf turns one record into a [uri, diagnostic] pair, or

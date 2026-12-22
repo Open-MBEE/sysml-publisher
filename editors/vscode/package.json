@@ -41,6 +41,11 @@
         "command": "sysml-preview.revealCurrentPage",
         "title": "Reveal Current Page",
         "category": "Sysml-Preview"
+      },
+      {
+        "command": "sysml-preview.updateCurrentPage",
+        "title": "Update Current Page",
+        "category": "Sysml-Preview"
       }
     ],
     "configuration": {

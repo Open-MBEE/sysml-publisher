@@ -116,6 +116,18 @@ describe("resolvePage", () => {
     assert.equal(p.element, "S::Bike");
   });
 
+  // The manifest's file entries are workspace-relative (PT-7); the
+  // extension host's cwd is not the workspace, so the resolver takes
+  // the root the entries resolve against (EX-2, EX-11's command).
+  it("resolves the entries against the workspace root, not the caller's cwd", () => {
+    const abs = path.join("/home/someone/projects/uav", "model", "wheels.sysml");
+    const p = resolvePage(m, abs, 14, "/home/someone/projects/uav");
+    assert.ok(p, "model/wheels.sysml resolves under the root given");
+    assert.equal(p.element, "S::Bike");
+    const q = resolvePage(m, abs, 14, "/elsewhere");
+    assert.equal(q, undefined, "a wrong root resolves nothing");
+  });
+
   it("answers undefined when no page shows this document", () => {
     assert.equal(resolvePage(m, "model/none.sysml", 1), undefined);
     assert.equal(resolvePage(m, "/etc/passwd"), undefined);

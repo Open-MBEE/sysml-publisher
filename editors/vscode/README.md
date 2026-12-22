@@ -43,11 +43,19 @@ changes page as the caret moves among them; a republish re-syncs, and
 the pane is never left stale: when no model editor resolves — the
 preview itself in focus, say — the panel reloads the page it shows.
 `Sysml-Preview: Reveal Current Page` points the panel at the active document's
-page (or starts the preview first). The model's errors and warnings
+page (or starts the preview first). `Sysml-Preview: Update Current Page`
+(EX-11) publishes just that page on the user's word: the tree is built
+whole, the one page is converted and merge-written into the served
+site, the manifest stays complete — and the auto republish continues
+beside it, the rest of the site being the last full publish's. The
+model's errors and warnings
 land in the Problems panel: a successful publish shows that publish's
-own warnings; a failed republish adds its model errors beside the last
+own warnings — a page update replaces its own page's and keeps the
+others' — a failed republish adds its model errors beside the last
 good publish's warnings, since the published site stays (CLI-11's
-rules, the engine's own).
+rules, the engine's own). A save that changes no watched file's
+contents publishes nothing: the engine compares what it read last
+time, reports `site unchanged`, and skips (EX-6).
 
 Settings:
 

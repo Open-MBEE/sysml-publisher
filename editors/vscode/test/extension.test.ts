@@ -363,4 +363,86 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       });
     }, 120000);
   });
+
+  test("a save that changes nothing is skipped (site unchanged, EX-6)", async function () {
+    this.timeout(300000);
+    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const port = cfg.get<number>("port")!;
+    const url = `http://127.0.0.1:${port}/`;
+
+    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await waitFor("the site manifest", () => fs.existsSync(manifest()));
+    await waitFor("the served landing page", async () => (await probe(url)) === 200, 30000);
+    const model = path.join(workspace().uri.fsPath, "model", "p.sysml");
+    const original = fs.readFileSync(model, "utf8");
+    const t1 = JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt;
+    try {
+      // The same bytes, a new mtime: the watcher's trigger fires, the
+      // engine finds the watched contents as the last publish read them
+      // (EX-6) and reports the tick skipped — nothing dialed, nothing
+      // written. A publish that had run would have restamped the
+      // manifest within a tick or two.
+      fs.writeFileSync(model, original);
+      await new Promise((r) => setTimeout(r, 8000)); // past the watcher's ticks
+      assert.strictEqual(JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt, t1,
+        "the skipped tick wrote nothing");
+      console.log("[test] the no-op save was skipped");
+    } finally {
+      // A real change republishes: the skip never swallows one.
+      fs.writeFileSync(model, `${original}\n// changed\n`);
+    }
+    await waitFor("the site following the changed model", () => {
+      return JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt !== t1;
+    }, 120000);
+    console.log("[test] the content change republished");
+    // The workspace is restored: the model back as committed, the site
+    // republished from it (the next test's setup starts clean anyway).
+    const t2 = JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt;
+    fs.writeFileSync(model, original);
+    await waitFor("the site following the restored model", () => {
+      return JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt !== t2;
+    }, 120000);
+  });
+
+  test("Update Current Page publishes one page; the manifest stays complete (EX-11)", async function () {
+    this.timeout(300000);
+    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const port = cfg.get<number>("port")!;
+    const url = `http://127.0.0.1:${port}/`;
+
+    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await waitFor("the site manifest", () => fs.existsSync(manifest()));
+    const full = JSON.parse(fs.readFileSync(manifest(), "utf8"));
+    const wheel = full.pages.find((p: { element: string }) => p.element === "P::Wheel");
+    const other = full.pages.find((p: { element: string }) => p.element === "P::S");
+    assert.ok(wheel && other, "the manifest describes the model's pages");
+    const wheelPage = path.join(site(), wheel.href);
+    const otherPage = path.join(site(), other.href);
+    await waitFor("both pages written", () => fs.existsSync(wheelPage) && fs.existsSync(otherPage), 30000);
+    const wheelMtime = fs.statSync(wheelPage).mtimeMs;
+    const otherMtime = fs.statSync(otherPage).mtimeMs;
+
+    // The command acts on the active editor's document, through the
+    // manifest (the caret's page among the file's entries).
+    const doc = await vscode.workspace.openTextDocument(
+      path.join(workspace().uri.fsPath, "model", "p.sysml"),
+    );
+    await vscode.window.showTextDocument(doc);
+    await vscode.commands.executeCommand("sysml-preview.updateCurrentPage");
+    await waitFor("the page rewritten", () => fs.statSync(wheelPage).mtimeMs > wheelMtime, 120000);
+    console.log("[test] the page was rewritten");
+    // The one page alone: the other page's file was not rewritten.
+    assert.strictEqual(fs.statSync(otherPage).mtimeMs, otherMtime, "the other page was not rewritten");
+    // The manifest stays complete (EX-11): the entry refreshed in the
+    // pages the last full publish wrote, every page still described.
+    const m = JSON.parse(fs.readFileSync(manifest(), "utf8"));
+    assert.deepEqual(
+      m.pages.map((p: { element: string }) => p.element),
+      full.pages.map((p: { element: string }) => p.element),
+      "the manifest still describes every page",
+    );
+    // The site stays served, the untouched page among it.
+    assert.strictEqual(await probe(`${url}${other.href}`), 200, "the other page is served");
+    console.log("[test] the manifest stayed complete");
+  });
 });

@@ -11,6 +11,23 @@
   reaches the page only escaped.
 
 ### Added
+- The preview skips a publish that would write the same site (EX-6):
+  the engine keeps across publishes what the model files and the macro
+  plugins contained when it last read them, and a watcher tick whose
+  contents match reports `site unchanged` and dials nothing — a no-op
+  save and an editor's rewrite publish nothing. A first publish, the
+  update command, and a page publish never skip; a restart forgets.
+- `Sysml-Preview: Update Current Page` (EX-11): the command publishes
+  just the page of the active editor's document and its caret — the
+  tree built whole, the one page converted and merge-written into the
+  served site, the manifest rewritten complete by the engine, which
+  keeps the pages of the last full publish. The success record is
+  `site republished` carrying `page:`; the Problems panel keeps the
+  other pages' warnings and refreshes the updated page's own (EX-3).
+  The auto republish continues beside it. The caret's page resolves
+  against the workspace now (`resolvePage` takes the root the
+  manifest's workspace-relative file entries resolve under) — the
+  extension host's working directory is not the workspace.
 - The preview's progress shows on the status bar (EX-8): the driver's
   `page tree built` record names the pages a publish is about to
   convert, each page completing is a `page converted` record at INFO in

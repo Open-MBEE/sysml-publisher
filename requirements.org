@@ -392,8 +392,12 @@
   publish shall replace the shown warnings with its own; a failed
   republish shall keep the last good publish's warnings and add the
   failed attempt's model errors — the rule the published site itself
-  follows (CLI-11). A warning that names no place (MC-19) shall be
-  left off.
+  follows (CLI-11). A publish that generated one page (EX-11's
+  command) parsed the model whole and converted its page alone, so it
+  shall replace the model's warnings wholesale and only its own
+  page's macro warnings — the other pages' shown warnings stay, the
+  way the published site keeps the pages it did not rewrite. A
+  warning that names no place (MC-19) shall be left off.
 - EX-4 :: The extension shall be packaged as a local =.vsix= for now,
   not published to any marketplace.
 - EX-5 :: The engine shall be self-contained: the WASM Ruby module, the
@@ -413,7 +417,15 @@
   files, a folder path answering its =index.html=, the rest 404, no
   caching. While the preview is served, the model files shall be
   watched the walk the model folder is read by (sorted, hidden files
-  and folders skipped): any change republishes; a failed republish
+  and folders skipped): any change republishes — where a change is
+  what the engine's own reading finds: the watched files' contents
+  (the model's and the macros plugins', EX-7), which the engine keeps
+  across publishes. A watcher tick whose watched contents are as the
+  last attempt saw them is reported (=site unchanged=) and publishes
+  nothing — the engine keeps, across publishes, the client it dials
+  with, those contents, and the manifest its last full publish wrote;
+  a first publish and an explicit one (EX-11's command) are never
+  skipped, and a restart forgets the kept state. A failed republish
   keeps the published site and reports its model errors, and only the
   first publish can fail the preview (CLI-11's rules). The model
   folder is the =modelDir= setting's, relative to the workspace, and
@@ -449,7 +461,9 @@
   shape: =service started= (=address=, =binary=, =duration=),
   =service stopped= (=duration= served), and =preview failed=
   (=error=) for the extension's own failures — a publish failure the
-  driver already logged staying one record (CLI-6's one-record rule). A service that dies after its start shall
+  driver already logged staying one record (CLI-6's one-record rule)
+  — and =site unchanged=, the watcher tick the engine found
+  content-identical (EX-6). A service that dies after its start shall
   explain itself: the preflight that finds the address unanswered
   carries the service's own last words beside the report. A republish
   shall name its trigger: a DEBUG record with the files the watcher
@@ -460,7 +474,8 @@
   later snapshot absorbs. The start's steps and the session are
   measured: =server started= and =engine booted= carry their
   =duration= (DEBUG), and =preview stopped= carries the session's
-  totals — publishes, failures, and how long the preview served.
+  totals — publishes, failures, the ticks skipped as =site unchanged=,
+  and how long the preview served.
 - EX-9 :: The preview shall render the views =sysml-view= names (MC-21),
   as the command line's publish does: the renderers the Service writes
   (=mermaid=, =plantuml=, =d2=) shall render in the engine — they are
@@ -485,6 +500,22 @@
   or fails leaves the rendering the source it is (MC-21). The bridge's
   lifetime is the preview's — every stop closes it beside the service
   and the site server — and its start joins the records (EX-8, DEBUG).
+- EX-11 :: The preview shall update the page of the active editor's
+  document on the user's command (=Sysml-Preview: Update Current
+  Page=): the page the manifest resolves for the document and its
+  caret, published alone — the tree is built whole (the sidebar is
+  every element's, SB-12), the one page is converted and merge-written
+  into the marked site folder (CLI-13's rules: an unknown name is
+  reported and the attempt failed; a pageless element warns and writes
+  nothing), and the manifest is rewritten complete — the published
+  page's entry refreshed in the pages of the last full publish, which
+  the engine keeps across publishes, so the sync (EX-2, PT-7) reads a
+  manifest that still describes every page the site serves. The
+  success record is =site republished= carrying =page=, the element's
+  qualified name. The auto republish (EX-6) continues beside it: the
+  rest of the site is the last full publish's, on the user's word —
+  a page the command writes carries the names-only sidebar (SB-12)
+  until the next full publish rewrites it.
 
 * After MVP
 - AM-1 :: (First step after the MVP.) The =doc= text of an element shall

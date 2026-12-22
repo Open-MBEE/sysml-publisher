@@ -31,8 +31,12 @@ export interface EngineSettings {
 }
 
 export interface RubyRuntime {
-  // publish runs one publish; the driver answers whether it succeeded.
-  publish(n: number): Promise<boolean>;
+  // publish runs one publish; the driver answers "ok" (it ran),
+  // "unchanged" (skipped: the watched contents are as the last attempt
+  // saw them, EX-6), or "failed". auto marks a watcher-triggered
+  // republish — the only kind a skip applies to; page (EX-11) is the
+  // qualified name of the one page an update-command publish generates.
+  publish(n: number, auto: boolean, page?: string): Promise<"ok" | "unchanged" | "failed">;
   // pump hands the records written since the last pump to onChunk and
   // answers nothing; the manager polls it with the watcher.
   pump(onChunk: (text: string) => void): void;
@@ -78,9 +82,15 @@ export async function startRuby(extensionPath: string, settings: EngineSettings)
   await vm.evalAsync(driver);
 
   return {
-    async publish(n: number): Promise<boolean> {
-      const result = await vm.evalAsync(`SysmlPreview.publish(${n})`);
-      return result.toString() === "true";
+    async publish(n: number, auto: boolean, page?: string): Promise<"ok" | "unchanged" | "failed"> {
+      // The page name is model text (quoted SysML names carry single
+      // quotes): it travels as a Ruby string literal, escaped.
+      const name = page === undefined
+        ? "nil"
+        : `'${page.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+      const result = await vm.evalAsync(`SysmlPreview.publish(${n}, ${auto ? "true" : "false"}, ${name})`);
+      const answer = result.toString();
+      return answer === "unchanged" ? "unchanged" : answer === "ok" ? "ok" : "failed";
     },
     pump(onChunk: (text: string) => void): void {
       try {

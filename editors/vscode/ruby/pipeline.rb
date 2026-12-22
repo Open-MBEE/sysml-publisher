@@ -10,21 +10,25 @@
 # pairs), so the extension parses it with the parser it uses for the
 # command line's runs.
 #
-# The workspace folder is preopened at /workspace; paths below are
-# workspace-relative, exactly as the command line's cwd-relative ones
-# are, so the manifest's file entries and the diagnostics' locations
-# resolve the same way. Settings arrive through ENV, one per value;
-# a settings change is a restart (a fresh VM re-reads them), the way a
-# restarted run re-reads its config file.
+# The workspace folder is preopened at /workspace; a run without the
+# preopen (the plain Ruby one, driving this file by hand) works from
+# the cwd. Paths below are workspace-relative, exactly as the command
+# line's cwd-relative ones are, so the manifest's file entries and the
+# diagnostics' locations resolve the same way. Settings arrive through
+# ENV, one per value; a settings change is a restart (a fresh VM
+# re-reads them), the way a restarted run re-reads its config file.
 #
 # Publish rules (EX-6) are the CLI's own (CLI-11): a successful publish
 # writes the site and reports `site published` (first) or `site
 # republished` (after); a failed republish writes nothing and keeps the
 # published site, reporting its model errors as `model error` records
 # and `republishing failed`; a first publish that fails reports
-# `publishing failed` and the site is never shown as served. Only
-# a report, never a raise: the VM lives across publishes, and the
-# extension's failure state comes from the records.
+# `publishing failed` and the site is never shown as served. A
+# watcher-triggered republish whose watched contents are as the last
+# attempt saw them is skipped: `site unchanged`, nothing dialed, nothing
+# written (EX-6) — the state a skip and every publish keep across
+# publishes is below. Only a report, never a raise: the VM lives across
+# publishes, and the extension's failure state comes from the records.
 
 $stdout.sync = true
 $stderr.sync = true
@@ -60,7 +64,7 @@ Dir["/app/gems/*/lib"].each { |path| $LOAD_PATH.unshift path }
 # for the program renders the host runs.
 require "bridge"
 
-Dir.chdir("/workspace")
+Dir.chdir("/workspace") if Dir.exist?("/workspace")
 
 module SysmlPreview
   API = ENV.fetch("SYSML_API")
@@ -101,6 +105,14 @@ module SysmlPreview
     level: VERBOSE ? Logger::DEBUG : Logger::INFO,
     formatter: SysmlPublisher::Formatters::Json
   )
+
+  # The state kept across publishes (EX-6, EX-11): the client the
+  # publishes dial through, the watched contents the last attempt saw
+  # (model files and macros plugins, by path — a skip's key), and the
+  # pages array of the manifest the last full publish wrote (a page
+  # publish refreshes its entry in it). A restart forgets all of it: a
+  # fresh VM re-reads everything, the way a restarted run does.
+  STATE = { client: nil, contents: nil, pages: nil }
 
   module_function
 
@@ -159,31 +171,67 @@ module SysmlPreview
 
   # publish publishes the model once and reports it. n is the attempt
   # number: 1 is the preview's first publish, whose success may serve;
-  # every later one is a republish of a served site. It answers whether
-  # the publish succeeded — the extension's republish loop reads that.
-  def publish(n)
+  # every later one is a republish of a served site. auto marks a
+  # republish the watcher asked for: such a publish is skipped when the
+  # watched contents are as the last attempt saw them (EX-6) — a first
+  # publish, an explicit one (the update command, EX-11), and a page
+  # publish are never skipped. page (EX-11) is the qualified name of the
+  # one element whose page the publish generates (CLI-13's rules):
+  # unknown is reported and the attempt failed; a pageless element warns
+  # and writes nothing; otherwise the one page is merge-written into the
+  # marked site folder and the manifest is rewritten complete — the
+  # entry refreshed in the pages the last full publish wrote. It answers
+  # "ok" (the publish ran), "unchanged" (skipped, EX-6), or "failed" —
+  # the extension's republish loop reads that.
+  def publish(n, auto = false, page = nil)
+    stamps = watched_contents
+    if auto && page.nil? && n > 1 && stamps && stamps == STATE[:contents]
+      log("info", "site unchanged")
+      return "unchanged"
+    end
+    STATE[:contents] = stamps if stamps
+
     started = started_at
     macros = macros_files
     log("info", "macros loaded", files: macros.length)
     model = SysmlPublisher::ModelFolder.new(
       dir: MODEL_DIR, api: API, logger: LOGGER,
-      client: SysmlPublisher::ConnectClient.new(API)
+      client: (STATE[:client] ||= SysmlPublisher::ConnectClient.new(API))
     ).load
     model.warnings.each { |w| log("warn", "model warning", diagnostic: w) }
 
     tree = SysmlPublisher::Tree.build(model: model)
     tree.warnings.each { |w| log("warn", w) }
+    stage = started_at
+
+    # The one page a page publish generates (EX-11), resolved against
+    # the tree the way the command line's -page resolves (CLI-13): the
+    # tree is built whole either way — the sidebar is every element's.
+    only = nil
+    if page
+      only = tree.pages.find { |node| node.qualified_name == page }
+      unless only
+        log("warn", "page update failed", page: page,
+            error: "no element of the model has this qualified name")
+        return "failed"
+      end
+      unless only.documented?
+        log("warn", "no page generated", element: page,
+            reason: "the element has no AsciiDoc representation to show")
+        return "ok"
+      end
+    end
+
     # The render's total (EX-8's progress): the pages this publish is
-    # about to convert, named before the first one starts — the
-    # extension counts the per-page records against it (see the
-    # ProgressLogger below).
-    log("info", "page tree built", pages: tree.pages.length,
-        documented: tree.pages.count(&:documented?), duration: duration(started_at))
+    # about to convert, named before the first one starts — the whole
+    # tree's pages, or the one a page publish converts.
+    log("info", "page tree built", pages: only ? 1 : tree.pages.length,
+        documented: tree.pages.count(&:documented?), duration: duration(stage))
 
     site = SysmlPublisher::Site.render(
       tree:, logger: ProgressLogger.new(LOGGER),
       views: SysmlPublisher::Views::InProcess.new(model:, procs: VIEWS_PROCS),
-      options: SysmlPublisher::Site::Options.new(title: TITLE, base_url: BASE_URL, page: nil),
+      options: SysmlPublisher::Site::Options.new(title: TITLE, base_url: BASE_URL, page: only),
       macros:
     )
     site.macro_warnings.each do |w|
@@ -191,14 +239,25 @@ module SysmlPreview
       kw[:location] = w.location unless w.location.empty?
       log("warn", w.message, **kw)
     end
-    site.write(SITE_DIR)
+    site.write(SITE_DIR, merge: !only.nil?)
+    if only
+      # The manifest stays complete (EX-11, PT-7): the published page's
+      # entry replaces its entry in the pages the last full publish
+      # wrote, and the merged manifest is written over the one the
+      # single-page layout laid down.
+      refresh_manifest!(site, only)
+    else
+      STATE[:pages] = manifest_pages(site)
+    end
 
     log("info", "preview served", address: PREVIEW_URL) if n == 1 && !PREVIEW_URL.empty?
-    log("info", n == 1 ? "site published" : "site republished",
-        pages: tree.pages.length, landing: File.join(SITE_DIR, "index.html"),
-        queries: model.stats.queries, element_reads: model.stats.reads,
-        cache_hits: model.stats.hits, duration: duration(started))
-    true
+    published = { pages: only ? 1 : tree.pages.length,
+                  landing: File.join(SITE_DIR, "index.html"),
+                  queries: model.stats.queries, element_reads: model.stats.reads,
+                  cache_hits: model.stats.hits, duration: duration(started) }
+    published[:page] = only.qualified_name if only
+    log("info", n == 1 ? "site published" : "site republished", **published)
+    "ok"
   rescue SysmlPublisher::DiagnosticsError => e
     e.errors.each { |d| log("error", "model error", diagnostic: d) }
     if n == 1
@@ -207,18 +266,76 @@ module SysmlPreview
       log("warn", "republishing failed: the model has errors; the published site stays (CLI-11)",
           errors: e.errors.length)
     end
-    false
+    "failed"
   rescue StandardError => e
     if n == 1
       log("error", "publishing failed; nothing written", error: e.message)
     else
       log("warn", "republishing failed; the published site stays (CLI-11)", error: e.message)
     end
-    false
+    "failed"
   ensure
-    # The model is re-read on every publish, so its client closes here:
-    # the service keeps the model it parsed (DS-1); this side keeps
-    # nothing but the files it wrote.
+    # The model is re-read on every publish, so it is dropped here; the
+    # state kept across publishes (STATE, above) outlives it. The
+    # service keeps the model it parsed (DS-1); this side keeps the
+    # contents it saw and the manifest it wrote.
     model&.close if defined?(model)
+  end
+
+  # watched_contents is what the publishes watch (EX-6): the model
+  # files' and the macros plugins' contents, by path — the same walks
+  # the load reads (CLI-2's rules; the plugins EX-7's). Contents, not
+  # stamps: a save that changes nothing skips, whatever the editor did
+  # to the file's times. A folder that cannot be read answers nil, and
+  # the caller publishes (the load will say why).
+  def watched_contents
+    files = begin
+      SysmlPublisher::ModelFolder.model_files(MODEL_DIR)
+    rescue StandardError
+      return nil
+    end
+    contents = {}
+    files.each do |path|
+      contents[path] = File.binread(path)
+    rescue StandardError
+      return nil
+    end
+    macros_files.each do |path|
+      contents[path] = File.binread(path)
+    rescue StandardError
+      return nil
+    end
+    contents
+  end
+
+  # manifest_pages is the pages array of the manifest a publish wrote.
+  def manifest_pages(site)
+    JSON.parse(site.files.fetch("site.json")).fetch("pages")
+  end
+
+  # refresh_manifest! rewrites the manifest complete after a page
+  # publish (EX-11): the published page's entry — the fresh location
+  # among them — replaces its entry in the pages the last full publish
+  # wrote (appended when the element is new since it), and the merged
+  # manifest is written over the one-page manifest the layout laid
+  # down, so the manifest on disk still describes every page the site
+  # serves (PT-7, EX-2). Without a full publish's pages held (no full
+  # publish ran this session) the one-page manifest stands, the way the
+  # command line's -page leaves it.
+  def refresh_manifest!(site, only)
+    fresh = JSON.parse(site.files.fetch("site.json"))
+    entry = fresh.fetch("pages").find { |p| p["element"] == only.qualified_name }
+    return if entry.nil? || STATE[:pages].nil?
+
+    pages = STATE[:pages].dup
+    if (i = pages.index { |p| p["element"] == entry["element"] })
+      pages[i] = entry
+    else
+      pages << entry
+    end
+    merged = JSON.generate(generatedAt: fresh.fetch("generatedAt"),
+                           landing: fresh.fetch("landing"), pages: pages)
+    File.write(File.join(SITE_DIR, "site.json"), merged, mode: "wb")
+    STATE[:pages] = pages
   end
 end

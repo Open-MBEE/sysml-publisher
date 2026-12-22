@@ -27,6 +27,6 @@ export default defineConfig({
   launchArgs: args,
   // The spec reporter's output does not survive this host's plumbing
   // here; the JSON reporter writes the run's results to a file the
-  // invoker can read.
-  mocha: { timeout: 300000, reporter: "json", reporterOptions: { output: "test-results.json" } },
+  // invoker can read. SYSML_TEST_REPORTER escapes for a debugging run.
+  mocha: { timeout: 300000, reporter: process.env.SYSML_TEST_REPORTER ?? "json", reporterOptions: { output: "test-results.json" }, grep: process.env.SYSML_TEST_GREP },
 });

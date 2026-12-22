@@ -720,6 +720,36 @@ What is worth knowing to change it:
   tested) turns them into the `onProgress` listener — the status bar
   item shows n/N while the publish runs, the serving and failed states
   resetting it.
+  **The driver keeps state across publishes** (EX-6, EX-11; the VM
+  lives, so module-level state does too — `STATE` in `ruby/pipeline.rb`):
+  the client, the watched contents (the model files' and the plugins',
+  by path — a skip's key, contents not stamps), and the pages array of
+  the last full publish's manifest. A watcher-triggered publish whose
+  contents match reports `site unchanged` and dials nothing; a first
+  publish, an explicit one, and a page publish never skip; a restart
+  forgets. `preview stopped` totals the unchanged ticks too.
+  **The update command** (EX-11, `Sysml-Preview: Update Current
+  Page`): the extension resolves the active document's page through
+  the manifest (the caret's) and `manager.publishPage` publishes it
+  alone — the driver resolves the qualified name against the whole
+  tree (CLI-13's rules: unknown → `page update failed`, a pageless
+  element → `no page generated` and nothing written), merge-writes the
+  page into the marked site folder, and rewrites the manifest complete
+  — the refreshed entry spliced into the held pages — so PT-7's
+  read-fresh rule needs nothing from the extension. The success record
+  is `site republished` carrying `page:`, which is what the
+  diagnostics' page-scoping keys on (EX-3): the **warnings ledger**
+  (`src/warnLedger.ts`, unit tested) holds the model's warnings
+  (replaced wholesale — every publish parses the model whole) and the
+  macro warnings grouped by page (a page publish replaces only its
+  page's); the failed attempt's model errors are handed over on the
+  failure record (CLI-11).
+- **The diagnostics resolve every file against the workspace**: the
+  manifest's file entries are workspace-relative (PT-7) and the
+  extension host's cwd is not the workspace, so `resolvePage` takes
+  the root the entries resolve against (found when the update
+  command's test hung on a no-page resolution that the cwd silently
+  misread).
 - **The VM** (`src/wasm.ts`): one `RubyVM` per start (a settings
   change is a restart), driven by `evalAsync` — one call per publish.
   The workspace folder is preopened at `/workspace` and the extension's

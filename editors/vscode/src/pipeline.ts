@@ -67,8 +67,9 @@ export class PipelineManager implements vscode.Disposable {
   private lines: string[] = [];
   private progress = new PageProgress();
   private publishing = false;
-  private pendingPublish = false;
+  private pendingPublish?: { auto: boolean; page?: string };
   private attempts = 0;
+  private unchangedPublishes = 0;
   private api = "";
   private service?: SysmlService;
   private serviceStartedAt = 0;
@@ -253,7 +254,7 @@ export class PipelineManager implements vscode.Disposable {
     this.lastSnapshot = this.snapshotModel(workspace, modelDir);
     this.snapshotPlugins(workspace, macrosDir, this.lastSnapshot);
     this.attempts = 1;
-    const ok = await this.runPublish(1);
+    const ok = await this.runPublish(1, false);
     if (gen !== this.generation) {
       return;
     }
@@ -307,6 +308,7 @@ export class PipelineManager implements vscode.Disposable {
     this.emit("info", "preview stopped", {
       publishes: this.publishes,
       failures: this.failedPublishes,
+      unchanged: this.unchangedPublishes,
       duration: this.serviceStartedAt ? `${Date.now() - this.serviceStartedAt}ms` : "0ms",
     });
     this.address = undefined;
@@ -314,6 +316,7 @@ export class PipelineManager implements vscode.Disposable {
     this.serviceStartedAt = 0;
     this.publishes = 0;
     this.failedPublishes = 0;
+    this.unchangedPublishes = 0;
     this.setState("stopped");
   }
 
@@ -347,6 +350,18 @@ export class PipelineManager implements vscode.Disposable {
   async restart(workspace: vscode.WorkspaceFolder): Promise<void> {
     await this.stop();
     await this.start(workspace);
+  }
+
+  // publishPage is the update command's publish (EX-11): one page —
+  // the qualified name the manifest resolved for the active document —
+  // generated alone, merge-written into the marked site folder, the
+  // manifest rewritten complete by the driver. It answers whether the
+  // publish ran and succeeded.
+  async publishPage(page: string): Promise<boolean> {
+    if (!this.runtime) {
+      return false;
+    }
+    return this.runPublish(++this.attempts, false, page);
   }
 
   dispose(): void {
@@ -401,11 +416,11 @@ export class PipelineManager implements vscode.Disposable {
       paths: changed.slice(0, 5),
     });
     if (this.publishing) {
-      this.pendingPublish = true;
+      this.pendingPublish = { auto: true };
       return;
     }
     this.setState("starting");
-    await this.runPublish(++this.attempts);
+    await this.runPublish(++this.attempts, true);
     if (!this.stopping) {
       // The failed republish keeps the published site and the preview
       // serving (CLI-11); the records carry the errors.
@@ -414,8 +429,12 @@ export class PipelineManager implements vscode.Disposable {
   }
 
   // runPublish is one publish; reentrancy is guarded, a request that
-  // arrives mid-publish runs after. It answers whether it succeeded.
-  private async runPublish(n: number): Promise<boolean> {
+  // arrives mid-publish runs after with its own kind remembered. auto
+  // marks a watcher-triggered republish (the only kind the engine may
+  // skip, EX-6); page (EX-11) is the one page an update-command publish
+  // generates. It answers whether the publish ran and succeeded — a
+  // skip ("unchanged") answers true, having been neither.
+  private async runPublish(n: number, auto: boolean, page?: string): Promise<boolean> {
     const runtime = this.runtime;
     if (!runtime) {
       return false;
@@ -436,19 +455,26 @@ export class PipelineManager implements vscode.Disposable {
       return false;
     }
     if (this.publishing) {
-      this.pendingPublish = true;
+      this.pendingPublish = { auto, page };
       return !this.stopping; // the pending one will report
     }
     this.publishing = true;
     try {
-      const ok = await runtime.publish(n);
+      const answer = await runtime.publish(n, auto, page);
       runtime.pump((chunk) => this.chunk(chunk)); // the records, promptly
-      if (ok) {
+      if (answer === "unchanged") {
+        // A watcher tick the engine found content-identical (EX-6):
+        // nothing was dialed, nothing written — not a publish, not a
+        // failure; the site and the state are exactly as they were.
+        this.unchangedPublishes++;
+        return true;
+      }
+      if (answer === "ok") {
         this.publishes++;
       } else {
         this.failedPublishes++;
       }
-      return ok;
+      return answer === "ok";
     } catch (e) {
       this.failedPublishes++;
       this.fail(`publishing failed: ${message(e)}`);
@@ -456,8 +482,9 @@ export class PipelineManager implements vscode.Disposable {
     } finally {
       this.publishing = false;
       if (this.pendingPublish && !this.stopping) {
-        this.pendingPublish = false;
-        void this.runPublish(++this.attempts).then((ok) => {
+        const req = this.pendingPublish;
+        this.pendingPublish = undefined;
+        void this.runPublish(++this.attempts, req.auto, req.page).then((ok) => {
           if (!this.stopping) {
             this.setState("serving");
           }

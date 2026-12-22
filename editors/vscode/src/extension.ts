@@ -49,7 +49,7 @@ export function activate(context: vscode.ExtensionContext): void {
     if (!m) {
       return false;
     }
-    const page = resolvePage(m, editor.document.uri.fsPath, editor.selection.active.line + 1);
+    const page = resolvePage(m, editor.document.uri.fsPath, editor.selection.active.line + 1, ws.uri.fsPath);
     if (!page) {
       return false; // this document shows no page; the panel keeps its own
     }
@@ -180,7 +180,7 @@ export function activate(context: vscode.ExtensionContext): void {
         return; // serving shows the panel and syncs
       }
       const m = loadManifest(path.join(ws.uri.fsPath, siteDirFor(ws)));
-      const page = m && resolvePage(m, doc.uri.fsPath);
+      const page = m && resolvePage(m, doc.uri.fsPath, undefined, ws.uri.fsPath);
       if (!page) {
         void vscode.window.showInformationMessage(
           `SysML Preview: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
@@ -189,6 +189,43 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       panel.show(manager.url);
       panel.navigate(manager.url, page.href);
+    }),
+    // Update Current Page (EX-11): the page the manifest resolves for
+    // the active editor's document and its caret, published alone —
+    // the one page converted and merge-written into the served site,
+    // the manifest rewritten complete by the driver. A preview that is
+    // not running is started (its first publish is the whole site, the
+    // way a start always is); without a match it says so; the success
+    // record's own path refreshes the panel.
+    vscode.commands.registerCommand("sysml-preview.updateCurrentPage", async () => {
+      const ws = workspace();
+      const editor = vscode.window.activeTextEditor;
+      const doc = editor?.document;
+      if (!ws || !doc || !isModelDocument(doc.uri)) {
+        void vscode.window.showInformationMessage(
+          "SysML Preview: the active editor is not a SysML model document",
+        );
+        return;
+      }
+      if (!manager.url) {
+        await manager.start(ws);
+        return; // serving shows the panel and syncs
+      }
+      const m = loadManifest(path.join(ws.uri.fsPath, siteDirFor(ws)));
+      const page = m && resolvePage(m, doc.uri.fsPath, editor.selection.active.line + 1, ws.uri.fsPath);
+      if (!page) {
+        void vscode.window.showInformationMessage(
+          `SysML Preview: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
+        );
+        return;
+      }
+      const ok = await manager.publishPage(page.element);
+      if (!ok) {
+        void vscode.window.showInformationMessage(
+          `SysML Preview: the page of ${page.element} could not be updated — the run's records say why`,
+        );
+        return;
+      }
     }),
   );
 }

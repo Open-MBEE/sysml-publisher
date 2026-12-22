@@ -134,10 +134,13 @@ function isManifest(m: unknown): m is Manifest {
 // before the caret in the same file, nearest one first — a file that
 // documents several elements shows a different page as the caret moves
 // (page-level sync, v1). No line: the file's first documented element.
-// undefined: nothing in the manifest locates this document.
-export function resolvePage(m: Manifest, file: string, line?: number): ManifestPage | undefined {
+// undefined: nothing in the manifest locates this document. The
+// manifest's file entries are workspace-relative (PT-7), so root — the
+// workspace folder — is what they resolve against; without it, the
+// caller's cwd, the way a test's two consistent paths resolve.
+export function resolvePage(m: Manifest, file: string, line?: number, root?: string): ManifestPage | undefined {
   const want = path.resolve(file);
-  const same = m.pages.filter((p) => p.file !== undefined && path.resolve(p.file) === want);
+  const same = m.pages.filter((p) => p.file !== undefined && path.resolve(root ?? "", p.file) === want);
   if (same.length === 0) {
     return undefined;
   }
