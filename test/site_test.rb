@@ -397,10 +397,12 @@ module SysmlPublisher
       end
       css = s.files["assets/layout.css"]
       assert_includes css, ".sidebar-js .sidebar-filter"
+      assert_includes css, ".sidebar-js .sidebar-names" # the names knob (SB-11)
       assert_includes css, "bootstrap-icons" # the expander chevrons' font (SB-6)
       js = s.files["assets/sidebar.js"]
       assert_includes js, "new mar10.Wunderbaum"
       assert_includes js, "isFilterActive"
+      assert_includes js, "sidebar-names" # the knob's key and button (SB-11)
     end
 
     # SB-1..3, SB-6: the tree data is the markup's same items — the
@@ -419,9 +421,32 @@ module SysmlPublisher
       refute model["active"]
       aaaa = model["children"].find { |n| n["key"] == "Model/aaaa" }
       assert_equal "Element: aaaa", aaaa["title"]
+      assert_equal "aaaa", aaaa["name"] # SB-11: the names knob's label
       assert aaaa["active"]
       assert_equal "index.html", aaaa["href"]
       refute aaaa.key?("expanded") # a leaf is no branch of its own
+    end
+
+    # SB-11: the tree data carries each item's element name beside the
+    # title — what the names toggle shows — and an unnamed element its
+    # Unnamed fallback; the server's markup (the no-JS form) keeps the
+    # titles.
+    def test_the_tree_data_carries_the_element_names
+      s = render_fixture("smoke")
+      doc = JSON.parse(tree_data_of(s, "Model/aaaa/index.html"))
+      nodes = tree_data_nodes(doc)
+      assert nodes.all? { |n| n.key?("name") }, "an item carries no name"
+      model = nodes.find { |n| n["key"] == "Model" }
+      assert_equal "Model", model["name"]
+      aaaa = nodes.find { |n| n["key"] == "Model/aaaa" }
+      assert_equal "aaaa", aaaa["name"]
+      # The no-JS markup shows the titles, not the names: the knob is
+      # the script's to work.
+      page = s.files.fetch("Model/aaaa/index.html")
+      assert_includes page, ">Element: aaaa</a>"
+      refute_includes page, "<button class=\"sidebar-names\" type=\"button\" aria-pressed=\"false\">aaaa</button>"
+      assert_includes page,
+                      '<button class="sidebar-names" type="button" aria-pressed="false" title="Show the tree\'s items by element name instead of page title">Show names</button>'
     end
 
     # A title's `<` is escaped as \u003c in the JSON document, so a

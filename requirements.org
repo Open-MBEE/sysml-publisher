@@ -311,6 +311,14 @@
   emptied shows the whole tree again. The filter is the tree widget's
   (SB-6): a page whose script does not run has no box, and its sidebar
   reads exactly as before.
+- SB-11 :: The sidebar carries a button, under the filter box (SB-10),
+  hidden while the page's script does not run, that shows the tree's
+  items by their element names instead of the pages' generated titles
+  (PG-8); the filter answers for the shown form. The choice is
+  remembered across the site's pages the width, the branches and the
+  hiding are (SB-5, SB-6, SB-9). Progressive enhancement as the sorting
+  is (SB-4): a page whose script does not run keeps the titles, and has
+  no button.
 
 * Errors
 - ER-1 :: If the Service cannot be reached, does not answer, or does not

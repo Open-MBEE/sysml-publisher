@@ -459,8 +459,11 @@ site/
   page marked; items with children are collapsible, and the browser
   remembers which ones you opened. A filter box on the sidebar (SB-10)
   narrows the tree to the items whose title contains what you type, with
-  the ancestors of the matches kept. Without JavaScript, the tree is the
-  page's own markup and the filter box is not there.
+  the ancestors of the matches kept. A button under it (SB-11) shows the
+  tree's items by element name instead of the pages' generated titles —
+  the filter follows what is shown, and the choice is remembered like the
+  others. Without JavaScript, the tree is the page's own markup, and the
+  filter box and the button are not there.
 - An element can give its page an icon in the sidebar with the `@Publisher`
   metadata (`icon = "settings"`, `iconColor = "#0f62fe"`), and the elements
   that specialize it show the same icon; the site carries the Material Icons

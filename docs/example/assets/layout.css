@@ -228,6 +228,24 @@
   background: transparent;
 }
 .sidebar-js .sidebar-filter:focus { border-color: #b9b9bf; outline: none; }
+/* The names knob (SB-11): the button that shows the tree's items by
+   their element names instead of the pages' generated titles. A page
+   whose script does not run has no widget to switch, so no button. */
+.sidebar-names { display: none; }
+.sidebar-js .sidebar-names {
+  display: block;
+  flex: none;
+  align-self: flex-start;
+  margin: -.25rem 0 .5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: .85rem;
+  color: rgba(0, 0, 0, .55);
+  cursor: pointer;
+}
+.sidebar-js .sidebar-names:hover { color: inherit; text-decoration: underline; }
 /* The page's copyright (PG-12): fixed to the viewport's bottom right,
    semi-transparent, small — present, never competing with the page.
    pointer-events none: it never intercepts a click meant for what is

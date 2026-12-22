@@ -326,7 +326,8 @@ module SysmlPublisher
 
       # tree_data is the sidebar tree as data for the browser's tree
       # widget (SB-6, SB-10): the same items nav draws, one object per
-      # item — the title, the item's site path as the key the branch
+      # item — the title, the element's name (SB-11, what the names
+      # toggle shows), the item's site path as the key the branch
       # state is remembered by, the page link, whether it marks the
       # current page, and its icon (SB-7, SB-8) — nested as the tree is,
       # with the server default open on the current page's path. The
@@ -338,6 +339,7 @@ module SysmlPublisher
         nodes.map do |c|
           pg = @pages[c]
           d = { title: pg ? CGI.unescapeHTML(pg.title.text) : "",
+                name: c.name,
                 key: c.dir,
                 href: Tree::Tree.href(current, c),
                 active: c.equal?(current) }

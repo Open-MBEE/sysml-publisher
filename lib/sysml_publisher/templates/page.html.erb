@@ -18,6 +18,7 @@
 <nav>
 <a class="home" href="<%= v[:home_href] %>"<%= v[:current_attr] %>><%= v[:site_title] %></a>
 <input class="sidebar-filter" type="search" placeholder="Filter…" aria-label="Filter the page tree">
+<button class="sidebar-names" type="button" aria-pressed="false" title="Show the tree's items by element name instead of page title">Show names</button>
 <div class="sidebar-tree">
 <%= v[:nav_html] %>
 <script type="application/json" id="sysml-tree-data"><%= v[:tree_data_json] %></script>

@@ -95,7 +95,8 @@ lib/sysml_publisher/
   assets/                   asciidoctor.css (Asciidoctor default, MIT), layout.css,
                             sort.js (table sorting in the browser, SB-4),
                             sidebar.js (sidebar resizing, SB-5; the page tree as
-                            the Wunderbaum widget, SB-6; the filter box, SB-10),
+                            the Wunderbaum widget, SB-6; the filter box, SB-10;
+                            the names knob, SB-11),
                             wunderbaum.umd.min.js + .css + .LICENSE (the
                             Wunderbaum tree widget, MIT, v0.15.0; SB-6, SB-10;
                             written with the site always — the tree is on every
@@ -354,14 +355,22 @@ unescaped.
   server's tree markup (`<details data-branch>` branches, SB-1..3) and,
   beside it, the same items as a JSON document (`#sysml-tree-data`) —
   title (plain text; `<` escaped as `\u003c`, so a title cannot end the
-  script element), the item's site path as key, the page's link, an
-  `active` flag on the current page's item, the icon's glyph, class and
-  style, and `expanded` on the current page's path. `sidebar.js` builds
+  script element), the element's name (SB-11), the item's site path as
+  key, the page's link, an `active` flag on the current page's item, the
+  icon's glyph, class and style, and `expanded` on the current page's
+  path. `sidebar.js` builds
   the Wunderbaum widget (v0.15.0, vendored) over the data and removes
   the markup when it runs; without the script the markup is the
   sidebar. The branches' open states are remembered in the browser
   keyed by the site path, never written while a filter is applied; the
   filter box (SB-10) is the widget's own, hidden without the script.
+  The names knob (SB-11) is a button under the filter box, hidden
+  without the script: it switches the items' labels between the pages'
+  generated titles and the element names by flipping the widget's node
+  titles (the label its rows draw and the filter matches — the data
+  keeps both forms), re-applies an active filter over the new titles,
+  and remembers the choice in the browser the width, the branches and
+  the hiding are.
 - A sidebar item shows its page's icon before the title (SB-7, SB-8): a
   span of class `icon icon-font` for Material Icons or another font the
   model named, `icon icon-symbols` for Material Symbols, or

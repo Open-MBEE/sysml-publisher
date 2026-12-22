@@ -3,6 +3,12 @@
 ## Unreleased
 
 ### Added
+- A names knob on the sidebar (SB-11): a button under the filter box
+  shows the tree's items by element name instead of the pages'
+  generated titles, and back; the filter answers for what is shown.
+  The choice is remembered across the site's pages the width, the
+  branches and the hiding are. The button is not there while the page's
+  script does not run; the titles are the tree then, as before.
 - A filter box on the sidebar (SB-10): what you type narrows the page
   tree to the items whose title contains it — case-insensitively —
   with the ancestors of the matches kept and the matches highlighted;
