@@ -403,6 +403,7 @@ module SysmlPublisher
       assert_includes js, "new mar10.Wunderbaum"
       assert_includes js, "isFilterActive"
       assert_includes js, "sidebar-names" # the knob's key and button (SB-11)
+      assert_includes js, "highlightLabel" # the match highlight, escaped (SB-10)
     end
 
     # SB-1..3, SB-6: the tree data is the markup's same items — the

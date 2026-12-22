@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+- The filter's match highlight shows again (SB-10): the tree widget's
+  own highlight was stamped into the title span the sidebar's script
+  replaces, and was gone since the widget took the tree over. The
+  script's link draws the highlight itself now — the label's text
+  escaped, what the user typed wrapped in a mark — so model text still
+  reaches the page only escaped.
+
 ### Added
 - A names knob on the sidebar (SB-11): a button under the filter box
   shows the tree's items by element name instead of the pages'

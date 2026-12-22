@@ -370,7 +370,10 @@ unescaped.
   titles (the label its rows draw and the filter matches — the data
   keeps both forms), re-applies an active filter over the new titles,
   and remembers the choice in the browser the width, the branches and
-  the hiding are.
+  the hiding are. The filter's match highlight (SB-10) is drawn by the
+  same handler — the widget's own is stamped into the title span the
+  handler replaces — as escaped text with the query's matches wrapped
+  in a mark, never the widget's HTML (it carries model text unescaped).
 - A sidebar item shows its page's icon before the title (SB-7, SB-8): a
   span of class `icon icon-font` for Material Icons or another font the
   model named, `icon icon-symbols` for Material Symbols, or

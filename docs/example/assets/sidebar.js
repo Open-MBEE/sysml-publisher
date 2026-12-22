@@ -157,6 +157,26 @@
       var namesMode = false;
       try { namesMode = localStorage.getItem(NAMES_KEY) === "1"; } catch (e) {}
       var namesButton = nav.querySelector(".sidebar-names");
+      // highlightLabel is the label with the query's case-insensitive
+      // matches wrapped in a mark, the label's text escaped: model text
+      // reaches the page only as text (SB-10).
+      function escapeHtml(s) {
+        return s.replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+      function highlightLabel(label, q) {
+        var lower = label.toLowerCase(), ql = q.toLowerCase(), out = [], i = 0;
+        if (!ql) return escapeHtml(label);
+        while (true) {
+          var p = lower.indexOf(ql, i);
+          if (p < 0) break;
+          out.push(escapeHtml(label.slice(i, p)), "<mark>", escapeHtml(label.slice(p, p + q.length)), "</mark>");
+          i = p + q.length;
+        }
+        out.push(escapeHtml(label.slice(i)));
+        return out.join("");
+      }
       function applyNamesMode(items) {
         items.forEach(function (d) {
           d.pageTitle = d.title; // the widget consumes title into the node
@@ -212,14 +232,25 @@
         },
         // The item's link (SB-2): a real anchor — middle-click and
         // Ctrl-click work as on any link — with aria-current on the
-        // current page's (SB-3). The icon needs nothing here: the icon
-        // callback owns its markup (see above).
+        // current page's (SB-3). A filter match's title shows what the
+        // user typed wrapped in a mark (SB-10): the widget stamps its
+        // own highlight HTML into the title span, but this handler
+        // replaces that span's content, so the anchor draws the
+        // highlight itself — the label escaped, the query's
+        // case-insensitive matches wrapped — never the widget's HTML,
+        // which carries model text unescaped. The icon needs nothing
+        // here: the icon callback owns its markup (see above).
         render: function (e) {
           var d = e.node.data;
           var a = document.createElement("a");
           a.href = d.href;
           if (d.active) a.setAttribute("aria-current", "page");
-          a.textContent = e.node.title;
+          var label = e.node.title, q = filterInput.value.trim();
+          if (q && widget.isFilterActive() && e.node.match) {
+            a.innerHTML = highlightLabel(label, q);
+          } else {
+            a.textContent = label;
+          }
           var title = e.nodeElem.querySelector("span.wb-title");
           if (title) title.replaceChildren(a);
         },
