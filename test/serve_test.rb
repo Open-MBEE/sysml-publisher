@@ -177,7 +177,7 @@ module SysmlPublisher
         begin
           t = Tree.build(model: m)
           s = Site.render(tree: t, views: Views::InProcess.new(model: m, dot: "dot"),
-                          options: Site::Options.new(title: "", base_url: ""))
+                          options: Site::Options.new(title: "", base_url: "", page: nil))
           s.write(out)
         ensure
           m.close

@@ -409,5 +409,86 @@ module SysmlPublisher
         assert File.file?(File.join(out, "index.html"))
       end
     end
+
+    # CLI-13: -page generates only the page of the qualified name, plus
+    # the landing page, the assets and the manifest; the site's full
+    # folder structure is written with no pages in it, so a full site can
+    # be constructed by -page runs one after another. The sidebar shows
+    # the elements' names, the knob locked to them (SB-12).
+    def test_the_single_page_run
+      dir = File.join(FIXTURES, "smoke")
+      skip("the fixture smoke is not there") unless Dir.exist?(dir)
+      Dir.mktmpdir do |tmp|
+        out = File.join(tmp, "site")
+        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::aaaa"])
+        assert_equal CLI::ExitOK, code
+        assert_match(/msg="site published" pages=1 .*element="Model::aaaa"/, log)
+        files = Dir.glob(File.join(out, "**", "*"), File::FNM_DOTMATCH)
+                   .select { |p| File.file?(p) }.map { |p| p.delete_prefix("#{out}/") }.sort
+        assert_equal [".sysml-publish", "Model/aaaa/index.html", "assets/asciidoctor.css",
+                      "assets/bootstrap-icons.LICENSE", "assets/bootstrap-icons.woff2",
+                      "assets/layout.css", "assets/sidebar.js", "assets/sort.js",
+                      "assets/wunderbaum.LICENSE", "assets/wunderbaum.css",
+                      "assets/wunderbaum.umd.min.js", "index.html", "site.json"], files
+        # the folder skeleton, with no pages in it
+        %w[Model Model/pd Model/bbb].each do |d|
+          assert Dir.exist?(File.join(out, d)), "#{d} is not written"
+          refute File.file?(File.join(out, d, "index.html")), "#{d} carries a page"
+        end
+        # the manifest lists the landing and the one page
+        m = JSON.parse(File.read(File.join(out, "site.json")))
+        assert_equal 1, m["pages"].length
+        assert_equal "Model::aaaa", m["pages"].first["element"]
+        # the sidebar shows the elements' names, no knob (SB-12)
+        page = File.read(File.join(out, "Model/aaaa/index.html"))
+        assert_includes page, ' data-names-only="true"'
+        refute_includes page, "sidebar-names"
+        assert_includes page, "<li><a href=\"../pd/index.html\">pd</a>"
+      end
+    end
+
+    # CLI-13: a second -page run into the same folder adds its page and
+    # keeps the first's — the full site from single-page runs.
+    def test_the_single_page_runs_add_up
+      dir = File.join(FIXTURES, "smoke")
+      skip("the fixture smoke is not there") unless Dir.exist?(dir)
+      Dir.mktmpdir do |tmp|
+        out = File.join(tmp, "site")
+        code, = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::aaaa"])
+        assert_equal CLI::ExitOK, code
+        code, = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::bbb"])
+        assert_equal CLI::ExitOK, code
+        assert File.file?(File.join(out, "Model/aaaa/index.html")), "the first run's page is gone"
+        assert File.file?(File.join(out, "Model/bbb/index.html"))      end
+    end
+
+    # CLI-13: a qualified name no element of the model has is a usage
+    # error, and nothing is written.
+    def test_the_single_page_unknown_name_is_a_usage_error
+      dir = File.join(FIXTURES, "smoke")
+      skip("the fixture smoke is not there") unless Dir.exist?(dir)
+      Dir.mktmpdir do |tmp|
+        out = File.join(tmp, "site")
+        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Nope::X"])
+        assert_equal CLI::ExitUsage, code
+        assert_match(/-page Nope::X: no element of the model has this qualified name/, log)
+        refute(Dir.exist?(out), "something was written")
+      end
+    end
+
+    # CLI-13: an element with a page but no AsciiDoc representation — an
+    # empty ancestor page (PG-6) — has no page to generate: the run warns
+    # and writes nothing (ER-4).
+    def test_the_single_page_of_an_empty_ancestor_generates_nothing
+      dir = File.join(FIXTURES, "smoke")
+      skip("the fixture smoke is not there") unless Dir.exist?(dir)
+      Dir.mktmpdir do |tmp|
+        out = File.join(tmp, "site")
+        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model"])
+        assert_equal CLI::ExitOK, code
+        assert_match(/msg="no page generated" element="Model" reason="the element has no AsciiDoc representation to show"/, log)
+        refute(Dir.exist?(out), "something was written")
+      end
+    end
   end
 end

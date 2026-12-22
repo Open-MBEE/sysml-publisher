@@ -336,7 +336,7 @@ module SysmlPublisher
     # every tab's suffix; the base URL puts a canonical link on every
     # page, and links between pages stay relative.
     def test_options_title_and_canonical
-      options = Site::Options.new(title: "Model docs", base_url: "https://example.com/docs/")
+      options = Site::Options.new(title: "Model docs", base_url: "https://example.com/docs/", page: nil)
       s = render_fixture("smoke", options:)
       assert_contains(s, "index.html",
                       "<h1>Model docs</h1>",

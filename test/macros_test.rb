@@ -330,7 +330,7 @@ module SysmlPublisher
         # The renderer dedups on (page, macro) (MC-7); the registry passes
         # every warning through.
         t = Tree.build(model: @model)
-        res = Render.tree(t, Render::Options.new(logger: nil, pages: nil, views: nil, macros: []))
+        res = Render.tree(t, Render::Options.new(logger: nil, pages: nil, views: nil, macros: [], page: nil))
         pages = res.warnings.map { |w| [w.page, w.macro] }
         assert_equal pages.uniq.length, pages.length
       end

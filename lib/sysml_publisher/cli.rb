@@ -69,15 +69,16 @@ module SysmlPublisher
       # URL (CFG-5) — a one-shot publish leaves them off, as CFG-5 has it.
       base_url = settings[:base_url]
       base_url = "http://localhost:#{opts[:serve]}/" if opts[:serve] && base_url.empty?
-      site_opts = Site::Options.new(title: settings[:title], base_url:)
+      site_opts = Site::Options.new(title: settings[:title], base_url:, page: nil)
       if opts[:serve]
         Serve.new(publish: -> { publish(settings[:model], api, settings[:out], opts[:dot],
-                                        site_opts, settings[:macros], drawio_cmd: opts[:drawio]) },
+                                        site_opts, settings[:macros], drawio_cmd: opts[:drawio],
+                                        page: opts[:page]) },
                   model_dir: settings[:model], out_dir: settings[:out],
                   port: opts[:serve], logger: @logger).run
       else
         publish(settings[:model], api, settings[:out], opts[:dot], site_opts, settings[:macros],
-                drawio_cmd: opts[:drawio])
+                drawio_cmd: opts[:drawio], page: opts[:page])
       end
       ExitOK
     rescue Interrupt
@@ -114,7 +115,7 @@ module SysmlPublisher
     def parse(argv)
       opts = { api: "", model: "./model", out: "./site", config: nil,
                verbose: false, log_format: "text", dot: "dot", drawio: "drawio", macros: [],
-               serve: nil }
+               serve: nil, page: nil }
       given = {}
       value_flags = {
         api: ->(v) { opts[:api] = v; given[:api] = true },
@@ -125,7 +126,8 @@ module SysmlPublisher
         dot: ->(v) { opts[:dot] = v; given[:dot] = true },
         drawio: ->(v) { opts[:drawio] = v; given[:drawio] = true },
         macros: ->(v) { opts[:macros] << v; given[:macros] = true },
-        serve: ->(v) { opts[:serve] = serve_port(v); given[:serve] = true }
+        serve: ->(v) { opts[:serve] = serve_port(v); given[:serve] = true },
+        page: ->(v) { opts[:page] = v; given[:page] = true }
       }
       i = 0
       while i < argv.length
@@ -175,7 +177,7 @@ module SysmlPublisher
     # usage is the -h text and the flag list.
     def usage
       <<~USAGE
-        Usage: sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-macros FILE]...
+        Usage: sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-macros FILE]...
 
         Builds a static HTML page tree from the AsciiDoc textual representations of a SysML v2 model, parsed by a sysml-grpc service.
 
@@ -183,6 +185,7 @@ module SysmlPublisher
           -model DIR   folder holding the SysML model files (*.sysml, *.kerml), searched recursively
           -out DIR     folder to write the pages to; replaced on every run
           -serve PORT  live preview (CLI-11): publish once, serve the site folder on PORT with a small HTTP server, and republish whenever the model's files change; a republish that fails keeps the published site; the server stops on Ctrl-C
+          -page QN     generate only the page of the element this qualified name names (CLI-13): the landing page, the site's folder structure and the sidebar are written as usual, the pages not — so a full site can be built by running -page over the qualified names one after another; the sidebar shows the elements' names, the knob locked to them (SB-12)
           -config FILE configuration file (TOML); #{Config::DefaultConfigFile} in the working directory when unset (CFG-1)
           -macros FILE a Ruby file of macros of your own (CLI-10), evaluated with the macros' registry as its context; may be given several times, each file loading after the one before
           -v           also log debug records: the duration of every stage and page
@@ -257,8 +260,10 @@ module SysmlPublisher
     # model is parsed by the SysML service at api (DS-1, CLI-9), dot_cmd
     # lays out the diagrams sysml-view shows and drawio_cmd exports its
     # drawio ones (views), and site_opts carry the config file's site
-    # title and base URL (CFG-4, CFG-5).
-    def publish(model_dir, api, out_dir, dot_cmd, site_opts, macros = [], drawio_cmd: "drawio")
+    # title and base URL (CFG-4, CFG-5). page_qn is the -page flag's
+    # qualified name (CLI-13), resolved here where the tree is built.
+    def publish(model_dir, api, out_dir, dot_cmd, site_opts, macros = [], drawio_cmd: "drawio",
+                page: nil)
       started = monotonic
 
       stage = monotonic
@@ -278,11 +283,30 @@ module SysmlPublisher
         @logger.warn("no element has an AsciiDoc representation; writing the landing page only")
       end
 
+      # -page (CLI-13): the one page this run generates, resolved against
+      # the tree. An unknown qualified name is a usage error; an element
+      # with a page but no AsciiDoc representation — an empty ancestor
+      # page (PG-6) — has no page to generate: the run warns and writes
+      # nothing (ER-4).
+      only = nil
+      if page
+        only = t.pages.find { |n| n.qualified_name == page }
+        raise UsageError, "-page #{page}: no element of the model has this qualified name" unless only
+
+        unless only.documented?
+          @logger.warn("no page generated", element: page,
+                       reason: "the element has no AsciiDoc representation to show")
+          return
+        end
+        site_opts = site_opts.with(page: only)
+      end
+
       stage = monotonic
       s = Site.render(tree: t, logger: @logger,
                       views: Views::InProcess.new(model: m, dot: dot_cmd, drawio_cmd: drawio_cmd),
                       options: site_opts, macros: macros)
-      @logger.debug("pages rendered", pages: t.pages.length + 1, duration: elapsed(stage))
+      written = only ? [only] : t.pages
+      @logger.debug("pages rendered", pages: written.length + 1, duration: elapsed(stage))
       # Warnings are records with their fields kept apart (CLI-6): the
       # message, the page, the macro, and the location when the macro was
       # found in the model (MC-7, MC-19).
@@ -294,14 +318,16 @@ module SysmlPublisher
 
       # Interrupted after rendering: still write nothing.
       stage = monotonic
-      s.write(out_dir)
+      s.write(out_dir, merge: !only.nil?)
       @logger.debug("site written", files: s.files.length, duration: elapsed(stage))
       @logger.debug("manifest written", path: File.join(out_dir, "site.json"))
-      t.pages.each do |n|
+      written.each do |n|
         @logger.info("page written", element: n.qualified_name, empty: !n.documented?,
                      path: File.join(out_dir, n.dir, "index.html"))
       end
-      @logger.info("site published", pages: t.pages.length, landing: File.join(out_dir, "index.html"),
+      kw = { pages: written.length, landing: File.join(out_dir, "index.html") }
+      kw[:element] = only.qualified_name if only
+      @logger.info("site published", **kw,
                    queries: m.stats.queries, element_reads: m.stats.reads, cache_hits: m.stats.hits,
                    duration: elapsed(started))
     end

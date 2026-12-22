@@ -11,6 +11,18 @@
   reaches the page only escaped.
 
 ### Added
+- One page at a time (CLI-13): `-page QN` generates only the page of the
+  element the qualified name names — with the landing page, the site's
+  full folder structure (no pages in it) and the sidebar as usual, so a
+  full site can be built by running `-page` over the qualified names one
+  after another into the same folder (a single-page run adds its page
+  and clears nothing). The links to the pages not written stand, though
+  they are broken. The sidebar shows the elements' names there, the knob
+  locked to them (SB-12) — the pages' generated titles are not available
+  when only one page is generated. A name no element of the model has is
+  a usage error; an element with a page but no AsciiDoc representation
+  (an empty ancestor page) has nothing to generate — the run warns and
+  writes nothing.
 - A names knob on the sidebar (SB-11): a button under the filter box
   shows the tree's items by element name instead of the pages'
   generated titles, and back; the filter answers for what is shown.

@@ -685,7 +685,7 @@ A commented example to copy is [`docs/sysml-publish.toml`](docs/sysml-publish.to
 ## Command line
 
 ```
-sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-v] [-log-format text|json] [-dot CMD] [-macros FILE]
+sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-macros FILE]
 ```
 
 | Flag | Default | Meaning |
@@ -695,6 +695,7 @@ sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-v
 | `-macros FILE` | none | a Ruby file of [macros of your own](#using-the-macros-in-another-ruby-program), evaluated once per run with the macros' registry as its context (CLI-10); may be given several times, each file loading after the one before; each file must exist, and an error in one fails the run |
 | `-model DIR` | `./model` | folder with the model; every `*.sysml` and `*.kerml` file in it, searched recursively, is read as one model, so references across files work; hidden files and folders (`.git`, editor lock files) are skipped |
 | `-out DIR` | `./site` | folder to write the site to; replaced on every run |
+| `-page QN` | none | [one page only](#one-page-at-a-time): generate just the page of the element this qualified name names (CLI-13), with the landing page, the site's folder structure and the sidebar as usual — so a full site can be built by running `-page` over the qualified names one after another into the same folder; the sidebar shows the elements' names, the knob locked to them (SB-12) |
 | `-serve PORT` | none | [live preview](#live-preview): publish once, serve the site folder on PORT with a small HTTP server (WEBrick), and republish whenever a model file changes; a republish that fails keeps the published site and logs why; with no `baseURL` in the config, the pages' canonical links point at `http://localhost:PORT/`; the server stops on Ctrl-C or SIGTERM, and the run then ends 0 with the site published |
 | `-v` | off | also report how long each stage and each page took |
 | `-log-format` | `text` | `text` for people, `json` for one JSON object per line, for CI and log tools |
@@ -746,6 +747,30 @@ mounted model in a mounted site folder:
 docker run --rm -p 8080:8080 -v "$PWD/model:/model:ro" -v "$PWD/site:/site" \
   sysml-publisher -api local -model /model -out /site -serve 8080
 ```
+
+## One page at a time
+
+`-page QN` generates only the page of the element the qualified name
+names, for iterating on a single page without paying for the whole site
+(CLI-13):
+
+```
+bin/sysml-publish -api local -page System::uavSystem::uav::wing
+```
+
+The run still loads the model and builds the page tree — the sidebar
+shows the whole tree, and the pages' links are the site's — but only the
+named page is converted and written, with the landing page, the site's
+folder structure (every page's folder, empty except the named one), the
+assets and the manifest. Running `-page` over the qualified names one
+after another into the same folder builds the full site: a single-page
+run adds its page to a folder a previous run wrote and clears nothing
+else. The sidebar shows the elements' names there, and the names knob is
+locked to them (SB-12): the pages' generated titles are not available
+when only one page is generated. A name no element of the model has is a
+usage error; an element with a page but no AsciiDoc representation (an
+empty ancestor page) has nothing to generate — the run warns and writes
+nothing.
 
 ## Editor preview (VS Code)
 

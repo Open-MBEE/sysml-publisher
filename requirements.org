@@ -121,6 +121,22 @@
   live preview (CLI-11) — needs no bundler knowledge. An environment
   that carries the gems another way (the Docker image's own bundle)
   shall be unaffected.
+- CLI-13 :: The user may generate a single page: =-page QN= shall name
+  an element by its qualified name (a positional name for an unnamed
+  element accepted), and the run shall write only that page, the
+  landing page, the site's assets and the manifest — the sidebar, the
+  tree and the pages' links built as usual, so links to the pages not
+  written stand, though they are broken. The run shall also write the
+  site's full folder structure (PT-1) with no pages in it, so a full
+  site can be constructed by running =-page= over the qualified names
+  one after another into the same folder: a single-page run shall add
+  to a marked folder, not clear it. A name no element of the model has
+  shall be a usage error (nothing written). An element with a page but
+  no AsciiDoc representation — an empty ancestor page (PG-6) — has no
+  page to generate: the run shall warn and write nothing, and end
+  well (ER-4). The =site published= record shall carry the page's
+  qualified name, and the sidebar shall show the elements' names, the
+  knob locked to them (SB-12).
 
 * Configuration
 - CFG-1 :: The tool shall read an optional configuration file in TOML
@@ -319,6 +335,12 @@
   hiding are (SB-5, SB-6, SB-9). Progressive enhancement as the sorting
   is (SB-4): a page whose script does not run keeps the titles, and has
   no button.
+- SB-12 :: In a single-page run (CLI-13) the knob is locked to element
+  names: the button is not on the sidebar, a choice remembered in the
+  browser is ignored, and the items show their element names — in the
+  widget's tree and in the server's markup both — the pages' generated
+  titles not being available when only one page is generated. The
+  items' links stay the site's, broken or not (CLI-13).
 
 * Errors
 - ER-1 :: If the Service cannot be reached, does not answer, or does not

@@ -11,7 +11,7 @@ module SysmlPublisher
   # result.
   module Render
     # Options are how the tree renders.
-    Options = Data.define(:logger, :pages, :views, :macros) do
+    Options = Data.define(:logger, :pages, :views, :macros, :page) do
       # logger receives debug records (page durations) and Asciidoctor's
       # own messages, with the page and model location; nil logs nothing.
       # pages decides the macros' links between pages (MC-18); nil uses
@@ -20,8 +20,12 @@ module SysmlPublisher
       # sysml-view a failure (MC-19). macros names the Ruby files of the
       # user's own macros (CLI-10), each evaluated with the macros'
       # registry as its context after the built-ins are registered (MC-35).
+      # page is the one node whose page a single-page run generates
+      # (CLI-13): only its representations convert, its title alone is
+      # assigned, and no other page exists in the result; nil renders
+      # every page.
       def self.defaults
-        new(logger: nil, pages: nil, views: nil, macros: [])
+        new(logger: nil, pages: nil, views: nil, macros: [], page: nil)
       end
     end
 
@@ -101,9 +105,13 @@ module SysmlPublisher
       Asciidoctor::LoggerManager.logger = AsciidocLog.new(r, logger) if logger
 
       # Titles come from the converted bodies, so convert all bodies
-      # first.
+      # first. A single-page run (CLI-13) converts only its page's: the
+      # other pages' titles do not exist in this run, which is why the
+      # sidebar shows the elements' names there (SB-12).
       bodies = {}
       t.pages.each do |n|
+        next if options.page && !n.equal?(options.page)
+
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         bodies[n] = r.body(n)
         next unless logger
@@ -112,7 +120,17 @@ module SysmlPublisher
                      representations: n.own.length + n.inherited.length,
                      duration: Renderer.duration(started))
       end
-      assign_titles(t.root, bodies, res.pages)
+      if options.page
+        # The one page's title, from its own converted bodies (PG-8): no
+        # sibling group stands around it, so nothing to dedup against
+        # (PG-9).
+        b = bodies[options.page]
+        title = b&.doc_title || Title.plain("untitled-1")
+        res.pages[options.page] = Page.new(title:, own: b ? b.own : [],
+                                           inherited: b ? b.inherited : [])
+      else
+        assign_titles(t.root, bodies, res.pages)
+      end
       # The pages' model locations for the site manifest (PT-7): the
       # first representation of each page (own first, then inherited,
       # the page order PG-2 shows them in) where it sits in the model
@@ -120,6 +138,8 @@ module SysmlPublisher
       # start_of caches by representation id, so representations shared
       # by several pages are located once.
       t.pages.each do |n|
+        next if options.page && !n.equal?(options.page)
+
         rep = (n.own + n.inherited).first
         next unless rep
 

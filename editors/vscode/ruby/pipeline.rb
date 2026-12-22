@@ -152,7 +152,7 @@ module SysmlPreview
     site = SysmlPublisher::Site.render(
       tree:, logger: LOGGER,
       views: SysmlPublisher::Views::InProcess.new(model:, procs: VIEWS_PROCS),
-      options: SysmlPublisher::Site::Options.new(title: TITLE, base_url: BASE_URL),
+      options: SysmlPublisher::Site::Options.new(title: TITLE, base_url: BASE_URL, page: nil),
       macros:
     )
     site.macro_warnings.each do |w|

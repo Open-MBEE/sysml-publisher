@@ -27,7 +27,7 @@ that pull data from the model (names, docs, members, metadata tables,
 evaluated attribute values).
 
 ```
-bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD]
+bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD]
 # -api is required: the address of a sysml-grpc service (CLI-9); defaults:
 # ./model, ./site, dot and drawio from PATH; config file sysml-publish.toml (CFG-1..CFG-7)
 ```
@@ -374,6 +374,10 @@ unescaped.
   same handler — the widget's own is stamped into the title span the
   handler replaces — as escaped text with the query's matches wrapped
   in a mark, never the widget's HTML (it carries model text unescaped).
+  In a single-page run (CLI-13) the knob is locked to the names (SB-12):
+  the nav carries `data-names-only`, the button is not written, a choice
+  remembered in the browser is ignored, and the server's markup labels
+  the items by element name too.
 - A sidebar item shows its page's icon before the title (SB-7, SB-8): a
   span of class `icon icon-font` for Material Icons or another font the
   model named, `icon icon-symbols` for Material Symbols, or
@@ -633,6 +637,21 @@ fixtures into temp folders.
   normal stop (exit 0, the site published), not an interrupted run
   (CLI-7's 130); a Ctrl-C that lands during a publish still raises
   Interrupt. WEBrick is a Gemfile gem, not in Ruby 3.4's bundled set.
+- **One page (CLI-13)**: `-page QN` generates only the page of the
+  element the qualified name names, resolved against the tree in
+  `publish`: unknown → usage error; an element with a page but no adoc
+  rep (an empty ancestor, PG-6) → warn, write nothing, exit 0 (ER-4's
+  spirit). `Site::Options.page` carries the node; `Render.tree` converts
+  only its representations and assigns only its title (no sibling group
+  — PG-9's dedup does not stand); `layout` writes the landing, the one
+  page and the site's folder skeleton (`S#dirs`), and `S#write(merge:)`
+  adds to a marked folder instead of clearing it, so `-page` runs one
+  after another build a full site. The links to the pages not written
+  stand (broken); the sidebar shows the elements' names, the knob locked
+  to them (SB-12) — the nav carries `data-names-only`, the template
+  omits the button, `sidebar.js` forces names mode and ignores the
+  browser's saved preference. The `site published` record carries
+  `element=`, `pages=1`.
 - **Cancellation (CLI-7)**: the CLI traps `INT` and `TERM` (restoring the
   default in an `ensure`), raising out of the run; an interrupted run
   writes nothing and exits 130.
