@@ -439,12 +439,17 @@
   preflight's =service ready=: its address, version and capabilities,
   ER-1), the model's slow reads, and each stage's and page's
   duration — while a nil logger would have dropped them, Asciidoctor's
-  own messages included. The extension's own acts shall join the same
-  stream through the same shape: =service started= (=address=,
-  =binary=, =duration=), =service stopped= (=duration= served), and
-  =preview failed= (=error=) for the extension's own failures — a
-  publish failure the driver already logged staying one record
-  (CLI-6's one-record rule). A service that dies after its start shall
+  own messages included. The publish's progress shall be visible
+  without the verbose setting: the driver's =page tree built= record
+  (INFO) names the pages the publish is about to convert, and the
+  renderer's per-page =page converted= record (DEBUG in the CLI's run)
+  is INFO in the driver's render, so a host counts the pages done
+  against the total and shows them — the status bar item does. The
+  extension's own acts shall join the same stream through the same
+  shape: =service started= (=address=, =binary=, =duration=),
+  =service stopped= (=duration= served), and =preview failed=
+  (=error=) for the extension's own failures — a publish failure the
+  driver already logged staying one record (CLI-6's one-record rule). A service that dies after its start shall
   explain itself: the preflight that finds the address unanswered
   carries the service's own last words beside the report. A republish
   shall name its trigger: a DEBUG record with the files the watcher

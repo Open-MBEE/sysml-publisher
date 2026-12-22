@@ -132,6 +132,31 @@ module SysmlPreview
     Dir[File.join(MACROS_DIR, "**", "*.rb")].sort
   end
 
+  # ProgressLogger is the render's logger in the preview: the renderer's
+  # per-page record (`page converted`, DEBUG in the CLI's run, CLI-6) is
+  # the publish's progress here, so it is promoted to INFO — the pages
+  # completing show without the verbose setting, and the extension
+  # counts them against `page tree built`'s total. Every other record
+  # passes at its own level; Asciidoctor's messages (never that
+  # message) and the model's slow reads are untouched.
+  class ProgressLogger
+    def initialize(to)
+      @to = to
+    end
+
+    def debug(message = nil, **keywords, &block)
+      return @to.info(message, **keywords, &block) if message == "page converted"
+
+      @to.debug(message, **keywords, &block)
+    end
+
+    %i[info warn error].each do |level|
+      define_method(level) do |message = nil, **keywords, &block|
+        @to.public_send(level, message, **keywords, &block)
+      end
+    end
+  end
+
   # publish publishes the model once and reports it. n is the attempt
   # number: 1 is the preview's first publish, whose success may serve;
   # every later one is a republish of a served site. It answers whether
@@ -148,9 +173,15 @@ module SysmlPreview
 
     tree = SysmlPublisher::Tree.build(model: model)
     tree.warnings.each { |w| log("warn", w) }
+    # The render's total (EX-8's progress): the pages this publish is
+    # about to convert, named before the first one starts — the
+    # extension counts the per-page records against it (see the
+    # ProgressLogger below).
+    log("info", "page tree built", pages: tree.pages.length,
+        documented: tree.pages.count(&:documented?), duration: duration(started_at))
 
     site = SysmlPublisher::Site.render(
-      tree:, logger: LOGGER,
+      tree:, logger: ProgressLogger.new(LOGGER),
       views: SysmlPublisher::Views::InProcess.new(model:, procs: VIEWS_PROCS),
       options: SysmlPublisher::Site::Options.new(title: TITLE, base_url: BASE_URL, page: nil),
       macros:

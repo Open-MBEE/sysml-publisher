@@ -20,6 +20,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { LogRecord, parseRecord, rawLines } from "./log";
 import { siteConfigFor } from "./manifest";
+import { PageProgress } from "./progress";
 import { startService, SysmlService } from "./service";
 import { startRendererBridge, RendererBridge } from "./rendererBridge";
 import { startServer, Served } from "./serve";
@@ -36,6 +37,11 @@ export interface Listener {
   // onRecords fires with every record the run's output carried;
   // diagnostics (Phase 4) maps them onto the model documents.
   onRecords?(records: readonly LogRecord[]): void;
+  // onProgress fires when the publish's page count moved (EX-8): done
+  // pages against the tree's total, from the driver's `page tree built`
+  // and per-page `page converted` records. A total of 0 is no publish
+  // in flight.
+  onProgress?(done: number, total: number): void;
 }
 
 // LinesKept is how many lines of the engine's output are kept for a
@@ -59,6 +65,7 @@ export class PipelineManager implements vscode.Disposable {
   private generation = 0;
   private listeners: Listener[] = [];
   private lines: string[] = [];
+  private progress = new PageProgress();
   private publishing = false;
   private pendingPublish = false;
   private attempts = 0;
@@ -583,6 +590,12 @@ export class PipelineManager implements vscode.Disposable {
     const r = parseRecord(line);
     if (!r) {
       return;
+    }
+    const p = this.progress.observe(r);
+    if (p) {
+      for (const l of this.listeners) {
+        l.onProgress?.(p.done, p.total);
+      }
     }
     if (r.msg === "preview served" && typeof r.address === "string") {
       this.address = r.address;

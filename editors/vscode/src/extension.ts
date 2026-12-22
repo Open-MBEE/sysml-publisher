@@ -96,6 +96,17 @@ export function activate(context: vscode.ExtensionContext): void {
     diagnostics,
     manager.on({
       onState: setState,
+      onProgress: (done, total) => {
+        // The publish's page count (EX-8): the pages converted against
+        // the tree's total while the publish runs. The serving and
+        // failed states reset the text; a republish that fails keeps
+        // the site and returns the bar to its serving form (CLI-11).
+        if (total > 0) {
+          bar.text = `$(sync~spin) SysML ${done}/${total}`;
+          bar.tooltip = "Publishing the model…";
+          bar.show();
+        }
+      },
       onPublished: () => {
         // The published site changed (the success records were already
         // turned into diagnostics): the panel shows the site as it now

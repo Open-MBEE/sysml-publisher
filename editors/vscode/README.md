@@ -32,7 +32,10 @@ Everything else — mermaid, plantuml, d2 — needs no program.
 
 `Sysml-Preview: Preview Site` publishes the workspace's model and serves the
 site on a port it picks; `Sysml-Preview: Stop Preview` and `Sysml-Preview: Restart
-Preview` manage the preview, and the status bar shows its state. The
+Preview` manage the preview, and the status bar shows its state — and the
+publish's progress (EX-8): while a publish runs, the item counts the pages
+converted against the tree's total (`SysML 23/75`), back to the state's form
+when the publish ends. The
 preview panel opens beside the editor once the site is served: the page
 of the active editor's document, following the caret through the site
 manifest (`site.json`, PT-7) — a file that documents several elements

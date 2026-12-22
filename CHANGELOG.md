@@ -11,6 +11,13 @@
   reaches the page only escaped.
 
 ### Added
+- The preview's progress shows on the status bar (EX-8): the driver's
+  `page tree built` record names the pages a publish is about to
+  convert, each page completing is a `page converted` record at INFO in
+  the engine (DEBUG in the command line's run), and the extension's
+  status bar item counts them — `SysML 23/75` while the publish runs,
+  back to the serving form when it ends. The verbose setting keeps
+  every other DEBUG record.
 - One page at a time (CLI-13): `-page QN` generates only the page of the
   element the qualified name names — with the landing page, the site's
   full folder structure (no pages in it) and the sidebar as usual, so a

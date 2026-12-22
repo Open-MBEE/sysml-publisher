@@ -712,7 +712,14 @@ What is worth knowing to change it:
   `Macros.load_file` — so a plugin change needs no restart; each
   publish logs a `macros loaded` record with the count. The
   manager re-preflights the service before every republish: see the
-  fetch-crash lesson below.
+  fetch-crash lesson below. The publish's progress is a record set the
+  manager counts (EX-8): the driver's INFO `page tree built` names the
+  total, the render's per-page `page converted` is INFO in the driver
+  (the `ProgressLogger` promotes that one record; the CLI keeps it
+  DEBUG), and the manager's `PageProgress` (src/progress.ts, unit
+  tested) turns them into the `onProgress` listener — the status bar
+  item shows n/N while the publish runs, the serving and failed states
+  resetting it.
 - **The VM** (`src/wasm.ts`): one `RubyVM` per start (a settings
   change is a restart), driven by `evalAsync` — one call per publish.
   The workspace folder is preopened at `/workspace` and the extension's
