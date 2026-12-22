@@ -1139,6 +1139,85 @@ and the rows tcp = Acme and udp = (no value) — the positional names
 the view to show the same table there:
 `sysml-catalog::protocolCatalog[VendorMetadata]`.
 
+== sysml-grid
+
+Block processor, written as the block attribute line
+`[sysml-grid,<view>]` over a table. Replaced by a table of a view's
+exposed elements, built from a template: the content is a table whose first
+row is the resulting table's header, as written, and whose single following
+row is the template — one row of cells, processed once per exposed element.
+
+The first attribute names the view (`[sysml-grid,protocolCatalog]`),
+as described in <<naming>>; without it, the element the macro runs in the
+context of is the view (`[sysml-grid]` on the view's page), as
+<<sysml-catalog>> is without a target. The view must be typed by the
+standard library's `GridView`, directly or through a view definition
+specializing it; any other element — the context element without the
+attribute, or the one the attribute names — fails the macro. The rows are
+the elements of the view's exposed trees that carry the view's filter
+metadata, in exposure order — the same elements a <<sysml-catalog>> rows.
+
+Each cell of the template row is read as inline AsciiDoc in the context of
+the element the row is for: the `sysml-*` macros of a cell describe that
+element (`sysml-name:[]` its name, `sysml-value:mass[]` a value of its
+features, `sysml-value:@m::attr[]` a metadata value), a relative name is
+read from it, and a link leads from the page's element. The cells' other
+AsciiDoc — bold, monospace, literal text — is processed as written, each
+row afresh.
+
+* The header row is the resulting table's header as written.
+* The content table's own attributes are the resulting table's: a `cols`
+  spec its column widths and alignments, `frame`, `grid`, the `id`, a
+  block title above it the table's caption, and a `role` beside the
+  macro's.
+* The content table carries no other rows: a header row and one template
+  row, the template row as wide as the header's columns (a shorter row is
+  dropped by the table parser as incomplete, and the macro fails).
+* An exposure that yields no element carrying the filter metadata gives
+  nothing: the macro is dropped.
+
+A view that fails as `sysml-catalog`'s does, and a content table without a
+header row, without exactly one further row, or with a third fail the
+macro (<<failures>>).
+
+The table has the role `sysml-grid`, for styling.
+
+Syntax:: `[sysml-grid,<view>]` over a table; the content table's
+first row is the header, its second row the template
+Attributes:: the first positional attribute names the view; the content
+table's own attributes are the resulting table's (a `cols` spec, `frame`,
+`grid`, the `id`, a block title the caption, a `role` beside the macro's)
+
+Example:
+
+[source,sysml]
+----
+view protocolCatalog : GridView {
+    rep language "asciidoc"
+        /*
+        = sysml-name:[]
+
+        [sysml-grid,protocolCatalog]
+        |===
+        | Name | priority
+        | sysml-name:[] | sysml-value:@LogicalProtocolMetadata::priority[]
+        |===
+        */
+    expose Protocols::*;
+    filter @LogicalProtocolMetadata;
+}
+----
+
+The page of `protocolCatalog` shows a table with the columns Name and
+priority and the rows tcp = 1 and udp = (no value) — each row the
+template's cells with `sysml-name:[]` and `sysml-value:` describing the
+row's element. On the view's page the attribute may be left out:
+`[sysml-grid]` shows the same table. Any other page names the
+view, written over the same table. The table's own attributes are the
+content table's: attribute lines between the macro's and the table — a
+`cols` spec, the `frame`, the `id`, a block title the caption — are kept
+as written.
+
 == sysml-view
 
 Block macro, on a line of its own. Replaced by a view of the model as

@@ -530,6 +530,17 @@ importing only public names. Shared machinery in `macros/macros.rb`:
 - `passthrough(html)`: wraps finished HTML in `+++…+++` for places where
   AsciiDoc substitutions would otherwise run over model text (list items,
   table cells). `Macros.escape` is `CGI.escapeHTML`.
+- **Custom blocks** (`CustomBlockBase` in `macros/macros.rb`,
+  `register_custom_block`): a macro whose content is written in the
+  document must be a block processor, not a block macro — the form
+  `name::[]` carries no content (Asciidoctor 2's `BlockMacroProcessor`
+  gets no reader). The custom block is the attribute-line form
+  `[<name>, <positional…>]` over the delimited contexts given; its first
+  positional attribute is the style itself, the body reads the content
+  from the Reader (raw lines between the delimiters), and `pos_attrs`
+  name the positionals after the style. `sysml-grid` (MC-37) is
+  the built-in on it; a host's macros stay on `Registry#inline`/`#block`
+  (MC-20), the macro forms.
 - `filter_judge` (`macros/member_list.rb`) is the `filter` attribute of
   `sysml-member-list` (MC-12) and `sysml-value-table` (MC-34): a SysML v2
   element-filter expression judged per element as `expose` judges one —
@@ -577,6 +588,7 @@ The macros, one file each in `macros/`:
 | `sysml-assumptions::[<element>][]` | block | ulist of the target's `assume constraint` members, each `name: doc`; no items → line dropped; a non-requirement target fails (MC-31); `rep` |
 | `sysml-specials-of::[<element>][]` | block | nested ulist of the elements that specialize the target — every specialization relationship of the model whose `general` is it, whatever kind (typing, subsetting, reference subsetting, redefinition, subclassification, specialization); a specialist's own specialists nest under it, an element reachable through two specialists appears under each; library elements not listed; `kind=<kinds>` narrows the kinds (unknown kind fails); empty → line dropped (MC-36); `rep` |
 | `sysml-catalog::[]` | block | on a view's page, a table of the elements the view exposes that carry the view's filter metadata: a Name column and one per metadata attribute; the positional attributes name the metadata defs to show — those defs' attributes alone the columns when any are given, the filter def's when none are |
+| `sysml-grid` | block (processor) | `[sysml-grid,<view>]` over a table: the first row the resulting table's header as written, the second the row template — one row per exposed element carrying the view's filter metadata, the template's cells read as inline AsciiDoc in that element's context; without the attribute the context element is the view; the content table's own attributes (a cols spec, frame, grid, id, title, role) are the output's (MC-37) |
 
 Failure policy (MC-19): a macro that cannot do what the user wrote leaves
 a placeholder and a warning, and the run succeeds; there is no flag to

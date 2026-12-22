@@ -68,20 +68,22 @@ module SysmlPublisher
       # element (MC-15), or the element whose context the macro runs in
       # without one (MC-2). The view must be a ViewUsage typed by the
       # library's GridView; a target naming no view, or a view typed by
-      # anything else, fails the macro.
-      def view_of_target(target, n, e)
+      # anything else, fails the macro. what is the noun the failure
+      # messages say the macro is ("a catalog"; sysml-grid says "a
+      # grid", MC-37).
+      def view_of_target(target, n, e, what = "a catalog")
         if target.empty?
           r = e.m.props(n.id, "name").element
           if r.metaclass != VIEW_METACLASS
             raise Error, "the element #{n.qualified_name} is a #{r.metaclass}, not a view; " \
-                         "a catalog is a view's exposed elements"
+                         "#{what} is a view's exposed elements"
           end
-          return grid_view_typed(r, e)
+          return grid_view_typed(r, e, what)
         end
 
         is_view = ->(ref) { ref.metaclass == VIEW_METACLASS }
         v = e.names.resolve(target, n, is_view)
-        grid_view_typed(v, e)
+        grid_view_typed(v, e, what)
       rescue Names::UnknownNameError => first
         # No view of that name: say what the name is, if anything.
         begin
@@ -94,10 +96,10 @@ module SysmlPublisher
 
       # grid_view_typed is the view when it is typed by the library's
       # GridView, the error saying so when it is not.
-      def grid_view_typed(v, e)
+      def grid_view_typed(v, e, what = "a catalog")
         unless typed_by_grid_view(e, v.id)
           raise Error, "the view #{v.qualified_name} is not typed by #{GRID_VIEW_DEF}; " \
-                       "a catalog is a GridView's exposed elements"
+                       "#{what} is a GridView's exposed elements"
         end
         v
       end

@@ -27,6 +27,7 @@ require "sysml_publisher/macros/ifaces"
 require "sysml_publisher/macros/fig"
 require "sysml_publisher/macros/view"
 require "sysml_publisher/macros/catalog"
+require "sysml_publisher/macros/grid"
 require "sysml_publisher/macros/member_list"
 require "sysml_publisher/macros/metadata_table"
 require "sysml_publisher/macros/value_table"
@@ -40,8 +41,9 @@ module SysmlPublisher
     # and Registry#inline and Registry#block refuse it (CLI-10, MC-35).
     Builtin = [
       Name, ShortName, QualifiedName, Doc, Rep, MemberList, IfaceEnds,
-      Ifaces, Fig, View, Catalog, MetadataTable, ValueTable, Value,
-      DerivedFrom, Derives, SatisfiedBy, Satisfies, Assumptions, SpecialsOf
+      Ifaces, Fig, View, Catalog, Grid, MetadataTable, ValueTable,
+      Value, DerivedFrom, Derives, SatisfiedBy, Satisfies, Assumptions,
+      SpecialsOf
     ].freeze
 
     # load_file evaluates the Ruby file of the user's own macros (CLI-10)

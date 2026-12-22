@@ -1081,6 +1081,41 @@ Rules every AsciiDoc macro of the tool follows; AM-1 is the first macro.
   =type= answer is not used, since it cannot say which kind of
   specialization each type came by, and the specializations semantic
   metadata implies export as no relationship (§13, 20).
+- MC-37 :: The block processor =sysml-grid= shall be replaced by a
+  table of the exposed elements of the view its first attribute names:
+  written =[sysml-grid,<view>]= — the block attribute line's first
+  positional attribute after the style — over a table; without the
+  attribute, the element whose context the macro runs in shall be the
+  view (MC-2), as =sysml-catalog='s is without a target (MC-24). The
+  block's content
+  shall be a table whose first row is the resulting table's header row, as
+  written, and whose single following row is the row template. The
+  template row shall be processed once per exposed element that carries
+  the view's filter metadata (MC-24's exposure, filter and order), in that
+  element's context (MC-2, MC-5): each of the template row's cells shall
+  be read as inline AsciiDoc, so the =sysml-*= macros of a cell describe
+  the element the row is for, a relative name is read from it, and their
+  links lead from the page's element (MC-18); the cells' other AsciiDoc is
+  processed as written, each row afresh. The resulting table has as many
+  body rows as there are such elements, in exposure order, and carries
+  the role =sysml-grid=. The invocation's table-specific
+  attributes are the resulting table's, as written for the content
+  table: a =cols= spec its column widths and alignments, =frame=,
+  =grid=, =halign=, =valign=, =autowidth= and the rest of a table's
+  attributes, its =id=, and a block title above the content its caption;
+  a =role= of the user's is beside the macro's. The view shall be a view
+  typed by the
+  standard library's =StandardViewDefinitions::GridView=, as =sysml-catalog=
+  requires (MC-24); an element that is not such a view — the context
+  element without the attribute, or the element the attribute names —
+  fails the macro (MC-19); the macro's other failure cases are
+  =sysml-catalog='s, with "a grid" where its messages say "a
+  catalog". An exposure that
+  yields no element carrying the filter metadata drops the macro line
+  (MC-12). A view that fails as =sysml-catalog='s does, a content table
+  without a header row, without exactly one further
+  row, or whose template row's cell count differs from the header's
+  column count shall fail the macro (MC-19).
 * Open questions
 - TBD-9 :: (Decided: 3, behind the interface of a view renderer host —
   =Views= and =RendererViews= in the Ruby implementation — with =dot

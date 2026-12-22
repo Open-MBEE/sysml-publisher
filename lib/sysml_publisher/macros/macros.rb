@@ -94,8 +94,8 @@ module SysmlPublisher
       @processor ||= Asciidoctor::Extensions::Processor.new
     end
 
-    def self.parse_content(parent, content)
-      processor.parse_content(parent, content)
+    def self.parse_content(parent, content, attributes = nil)
+      processor.parse_content(parent, content, attributes)
     end
 
     # placeholder_inline is what replaces a failing inline macro (MC-19):
@@ -303,6 +303,7 @@ module SysmlPublisher
             Macros.register_fig(owner)
             Macros.register_view(owner)
             Macros.register_catalog(owner)
+            Macros.register_grid(owner)
             Macros.register_metadata_table(owner)
             Macros.register_value_table(owner)
             Macros.register_value(owner)
@@ -393,6 +394,24 @@ module SysmlPublisher
         config = {}
         config[:pos_attrs] = positional unless positional.empty?
         reg.block_macro klass, name.to_sym, config
+      end
+
+      # register_custom_block registers one custom block: the form
+      # [<name>, <positional…>] over the delimited contexts given (a
+      # table for sysml-grid), whose content the body reads from
+      # the Reader. positional names the positional attributes after the
+      # first, which is the style itself. written is the macro as written
+      # for warnings; the body's error leaves a placeholder and a warning
+      # (MC-19). A built-in's registration; Registry#block (MC-20) stays
+      # the block macro form a host's macros register.
+      def self.register_custom_block(reg, env, name, positional, written, body, contexts: [:table])
+        klass = Class.new(CustomBlockBase)
+        klass.env = env
+        klass.written = written
+        klass.body = body
+        config = { contexts: contexts, content_model: :raw }
+        config[:pos_attrs] = positional unless positional.empty?
+        reg.block klass, name.to_sym, config
       end
 
       # link is text, HTML already, linked to href, the page of element to:
@@ -497,6 +516,34 @@ module SysmlPublisher
                                    : Macros.plain_written(name, "::", target, attrs)
         call = Call.new(parent, p, n, target, attrs, macro, env)
         self.class.body.call(call)
+      rescue StandardError => e
+        env.fail(p, macro, e)
+        create_pass_block(parent, Macros.placeholder_block(macro, e), nil)
+      end
+    end
+
+    # CustomBlockBase is the processor class of a custom block: the form
+    # [<name>, <positional attributes>…] over a delimited block, whose
+    # content the body reads from the Reader (a block macro's form
+    # name::[] carries no content, so a macro whose content is written in
+    # the document must be a custom block). The body gets the Call and the
+    # Reader; a failure leaves a placeholder and a warning (MC-19), as a
+    # block macro's does. register_custom_block registers the built-ins on
+    # it; Registry#block (MC-20) stays the block macro form.
+    class CustomBlockBase < Asciidoctor::Extensions::BlockProcessor
+      class << self
+        attr_accessor :env, :written, :body
+      end
+
+      def process(parent, reader, attrs)
+        env = self.class.env
+        # Outside the rescue, as in InlineBase: renderer bugs stop the
+        # conversion (MC-19's exception).
+        n = Registry.page_element(parent, env)
+        p = Registry.page_of(parent, env)
+        macro = self.class.written.call(name, nil, nil, attrs)
+        call = Call.new(parent, p, n, "", attrs, macro, env)
+        self.class.body.call(call, reader)
       rescue StandardError => e
         env.fail(p, macro, e)
         create_pass_block(parent, Macros.placeholder_block(macro, e), nil)
