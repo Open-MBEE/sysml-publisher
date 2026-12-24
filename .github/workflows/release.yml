@@ -1,0 +1,66 @@
+# release.yml — build the VS Code extension and attach the .vsix to a release.
+#
+# Triggered by pushing a tag like v0.8.1. The .vsix is built by
+# `npm run package` in editors/vscode (build + assets + vsce package):
+# the assets step assembles the Ruby side of the engine from the repo's
+# own paths (the npm package's WASM module, the asciidoctor and
+# connectrpc gems from vendor/bundle, the tool's lib/), so Ruby and
+# bundle install are needed to package, not only Node.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  vsix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tool's Ruby and its gems, at the repo root where the Gemfile
+      # is: the assets step copies the pure-Ruby gems (asciidoctor,
+      # connectrpc) out of vendor/bundle, which bundle install fills
+      # (the committed .bundle/config pins BUNDLE_PATH there). The repo
+      # needs Ruby 3.4 (see AGENTS.md §2).
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      - name: Unit tests
+        run: npm run test:unit
+        working-directory: editors/vscode
+
+      - name: Package the extension
+        run: npm run package
+        working-directory: editors/vscode
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sysml-preview-vsix
+          path: editors/vscode/*.vsix
+          if-no-files-found: error
+
+      # Attach the .vsix to the release the tag created; notes drafted
+      # from the commits since the previous tag when the release is new.
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: editors/vscode/*.vsix
+          generate_release_notes: true
