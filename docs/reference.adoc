@@ -1,0 +1,305 @@
+// Reference — the detailed usage documentation: configuration, command
+// line, live preview, one-page runs, custom macros from Ruby, errors,
+// limitations and third-party assets. The overview lives in the README.
+
+= Reference
+
+The overview is the link:../README.md[README]; this document holds the
+detailed usage: the configuration file, the command line, live preview,
+one-page runs, the macros' Ruby API, the errors the tool reports, its
+limitations and the third-party assets the site carries.
+
+== Using the macros in another Ruby program
+
+The macros are plain Ruby (`lib/sysml_publisher/macros.rb`, no internal
+dependencies), so another Ruby tool can put model data into its own
+AsciiDoc. It loads the model through the same packages the CLI uses, and
+tells the macros where its pages are, for links:
+
+```ruby
+require "sysml_publisher"
+
+# the model: a folder sent to a sysml-grpc service, parsed and held there
+model = SysmlPublisher::ModelFolder.new(dir: "model", api: "localhost:50051").load
+begin
+  # an Asciidoctor extension registry, the macros on it; pages answers
+  # href(from_id, to_id) -> [href, ok], or pass pages: nil to link nothing
+  registry = Asciidoctor::Extensions.create
+  macros = SysmlPublisher::Macros.register(registry, model: model,
+                                           pages: pages, warn: method(:puts))
+  html = Asciidoctor.convert(body, safe: :secure,
+                             attributes: { SysmlPublisher::Macros::AttrElement => element_id },
+                             extension_registry: registry)
+ensure
+  model.close
+end
+```
+
+A complete, runnable version is
+link:../test/example_test.rb[test/example_test.rb], written as another
+program would write it.
+
+`register` returns the macros' `Registry`, which also registers macros of
+your own (`Registry#inline`, `Registry#block`). They behave like the
+`sysml-*` ones: the body gets a `Call` with the page's element, the target
+read as `sysml-name` reads it, links to your pages, evaluation and
+warnings, and a raised error leaves a placeholder and a warning instead of
+stopping the conversion:
+
+```ruby
+macros.inline("my-mass") { |c|
+  id = c.target.empty? ? c.element.id : c.name_target
+  v = c.evaluate("mass")                        # evaluated with it as the subject
+  c.link_to(id, CGI.escapeHTML(SysmlPublisher::Macros::Values.format_value(v).first))
+}
+```
+
+Names starting with `sysml-` are reserved for this tool's macros.
+
+== Configuration file
+
+A `sysml-publish.toml` in the working directory (or the file `-config` names)
+names the folders and the site's metadata. A flag you give wins over the file,
+and the file over the built-in defaults:
+
+```toml
+[source]
+dir = "model"                # the model folder (the -model default)
+api = "localhost:50051"      # the SysML service's address (the -api flag)
+
+[site]
+dir = "site"                 # the output folder (the -out default)
+title = "UAV documentation"          # the site's title: landing page, sidebar, browser tabs
+baseURL = "https://example.com/uav/"  # the URL the site is published under
+
+[macros]
+file = "macros.rb"           # a Ruby file of macros of your own (the -macros
+                             # flag); an array of them loads each in order:
+                             # file = ["macros.rb", "more.rb"]
+```
+
+A commented example to copy is link:sysml-publish.toml[sysml-publish.toml],
+beside this document.
+
+- Paths are relative to the working directory, like the flags' values are.
+- Without the file (or without a key in it), the flags and defaults apply:
+  `./model`, `./site`, the title "Model documentation". The service's
+  address has no default: `-api` or `[source] api` must name one.
+- `baseURL` must be an absolute URL. When it is set, every page carries
+  `<link rel="canonical" href="…">` naming that page's URL under it; the
+  links between pages stay relative, so the site still opens from disk.
+- These seven keys are the only ones; any other key is a usage error, so a
+  misspelled one is reported instead of silently ignored.
+- `sysml-publish.toml` found by name may be absent; a file named with
+  `-config` must exist.
+
+== Command line
+
+```
+sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-macros FILE]
+```
+
+|===
+|Flag |Default |Meaning
+
+|`-api ADDR`
+|none — required
+|address of the sysml-grpc service that parses the model and answers the reads, spelled as `localhost:50051` or `https://sysml.example.com`; `local` starts one for the run (from `PATH` or built from the OpenSysML repository) and stops it after; the service's bearer token is read from `$OPENSYSML_GRPC_TOKEN`
+
+|`-config FILE`
+|`sysml-publish.toml` in the working directory, if present
+|the <<Configuration file,configuration file>>
+
+|`-macros FILE`
+|none
+|a Ruby file of <<Using the macros in another Ruby program,macros of your own>>, evaluated once per run with the macros' registry as its context (CLI-10); may be given several times, each file loading after the one before; each file must exist, and an error in one fails the run
+
+|`-model DIR`
+|`./model`
+|folder with the model; every `*.sysml` and `*.kerml` file in it, searched recursively, is read as one model, so references across files work; hidden files and folders (`.git`, editor lock files) are skipped
+
+|`-out DIR`
+|`./site`
+|folder to write the site to; replaced on every run
+
+|`-page QN`
+|none
+|<<One page at a time,one page only>>: generate just the page of the element this qualified name names (CLI-13), with the landing page, the site's folder structure and the sidebar as usual — so a full site can be built by running `-page` over the qualified names one after another into the same folder; the sidebar shows the elements' names, the knob locked to them (SB-12)
+
+|`-serve PORT`
+|none
+|<<Live preview,live preview>>: publish once, serve the site folder on PORT with a small HTTP server (WEBrick), and republish whenever a model file changes; a republish that fails keeps the published site and logs why; with no `baseURL` in the config, the pages' canonical links point at `http://localhost:PORT/`; the server stops on Ctrl-C or SIGTERM, and the run then ends 0 with the site published
+
+|`-v`
+|off
+|also report how long each stage and each page took
+
+|`-log-format`
+|`text`
+|`text` for people, `json` for one JSON object per line, for CI and log tools
+
+|`-dot CMD`
+|`dot` from `PATH`
+|Graphviz's `dot` command, which lays out a `sysml-view` whose renderer is `dot` (the default); the other renderers, and a table view, need no program
+|===
+
+Everything the tool reports goes to stderr as log records (here for the UAV
+model, with the composite warning):
+
+```
+level=INFO msg="model loaded" folder=model files=6 elements=465 warnings=0 duration=1.183030729s
+level=INFO msg="page written" element=System::uavSystem::uav::wing empty=false path=docs/example/System/uavSystem/uav/wing/index.html
+level=WARN msg="model/libraries/Adoc.sysml:52: System::uavSystem::uav::wing: sysml-value-table::[]: size is composite; shown as [composite]"
+level=INFO msg="site published" pages=75 landing=docs/example/index.html duration=53.126944683s
+```
+
+Exit status:
+
+|===
+|Status |Meaning
+
+|0
+|the site was written (possibly with warnings); in live preview, also the server stopped well
+
+|1
+|the run failed; nothing was written
+
+|2
+|wrong command-line usage, a problem in the config file (an unknown key, a `baseURL` that is not an absolute URL, a missing `-config` file)
+
+|130
+|interrupted with Ctrl-C or SIGTERM; nothing was written. In live preview the server owns the signals: stopping it is a normal stop (exit 0); only a Ctrl-C that lands during a publish is an interrupted run
+|===
+
+== Live preview
+
+`-serve PORT` publishes the site once, then serves the site folder on that
+port with a small HTTP server (WEBrick), while a watcher republishes the
+site whenever a model file changes — the same `*.sysml`/`*.kerml` walk a
+publish reads, polled every two seconds, so no inotify is needed. It is
+how a model is written with the pages in view:
+
+```
+sysml-publish -api local -serve 8080        # ./model -> ./site, then http://localhost:8080/
+```
+
+A model that stops parsing keeps the last good site: the failed
+republish is logged as a warning (the model's errors among them), the
+server keeps serving what was published, and fixing the model
+republishes for real. Only the first publish can fail the run — before
+anything is served. The pages' canonical links point at the preview
+itself (`http://localhost:PORT/`) when the configuration file sets no
+`baseURL`; a `baseURL` in the file wins (CFG-5). Ctrl-C stops the
+server and the run ends 0 with the site published (CLI-11); in the
+Docker image the same flag previews a mounted model in a mounted site
+folder:
+
+```
+docker run --rm -p 8080:8080 -v "$PWD/model:/model:ro" -v "$PWD/site:/site" \
+  sysml-publisher -api local -model /model -out /site -serve 8080
+```
+
+== One page at a time
+
+`-page QN` generates only the page of the element the qualified name
+names, for iterating on a single page without paying for the whole site
+(CLI-13):
+
+```
+sysml-publish -api local -page System::uavSystem::uav::wing
+```
+
+The run still loads the model and builds the page tree — the sidebar
+shows the whole tree, and the pages' links are the site's — but only the
+named page is converted and written, with the landing page, the site's
+folder structure (every page's folder, empty except the named one), the
+assets and the manifest. Running `-page` over the qualified names one
+after another into the same folder builds the full site: a single-page
+run adds its page to a folder a previous run wrote and clears nothing
+else. The sidebar shows the elements' names there, and the names knob is
+locked to them (SB-12): the pages' generated titles are not available
+when only one page is generated. A name no element of the model has is a
+usage error; an element with a page but no AsciiDoc representation (an
+empty ancestor page) has nothing to generate — the run warns and writes
+nothing.
+
+== Errors and warnings
+
+**Stop the run, write nothing, exit 1:**
+
+- errors in the model, each reported with its location
+  (`msg="model error" diagnostic="model/bad.sysml:2:14: ..."`);
+- a model folder with no model files;
+- an output folder that is not empty and was not written by the tool.
+
+**Warn and carry on:**
+
+- a macro that cannot do what it was asked (an attribute or metadata def the
+  model does not have, an element name that is unknown or names several
+  elements): the page shows a placeholder with the macro and the problem,
+  and the warning names the file and line where the macro is written, the
+  page and the macro (`model/parts.sysml:5: Model::pd: sysml-value:mas[]:
+  ...`); every failing macro on every page is reported;
+- Asciidoctor's own warnings about a representation, such as a skipped
+  section level, with the page's element and the model line
+  (`msg="asciidoc: section title out of sequence: ..." element=Model::pd
+  location=model/parts.sysml:7`);
+- a representation in another language than AsciiDoc;
+- an unnamed element with a page;
+- a `sysml-value` or a `sysml-value-table` row whose attribute is composite
+  (made of attributes of its own), shown as `[composite]`; one warning per
+  page and macro;
+- a `sysml-fig` target that is a part without a port, own or inherited,
+  shown as a placeholder; one warning per page and macro;
+- a model with no documented elements at all: only the landing page is
+  written, and the run still succeeds.
+
+== Limitations
+
+This is a first version.
+
+- A line written directly under a representation's document title is
+  Asciidoctor's document-header metadata, not content: write a blank
+  line after the title.
+- Models are read from files only; reading from a SysML v2 API server is
+  planned.
+- Views (`sysml-view`) are rendered by OpenSysML in process in the renderer
+  named; the default `dot` is laid out by Graphviz, which must be installed
+  where the site is built — with the `neato` layout plugin on an Ubuntu
+  split-package install (see the
+  link:../README.md#installation-and-building[README's installation
+  section]) —, `mermaid` is drawn in the browser, `plantuml` and `d2` are
+  shown as their source, and `drawio` is an image where draw.io's export
+  runs, its source where the machine has none.
+- A failing macro leaves a placeholder and a warning; the run carries on.
+- The tool reads models through OpenSysML's SysML v2 API queries, element
+  reads and GetSymbol's members (a part figure's inherited ports come from
+  it, the `symbol_members` capability). Its reads are pinned to what a
+  service answers; the suite runs against v0.14.0.
+
+== Third-party assets
+
+The site carries these files unmodified; each keeps its own licence.
+
+- `assets/material-icons.woff2` — **Material Icons**, font version 1.017
+  (`Copyright 2018 Google, Inc.`), Apache License 2.0, its text shipped as
+  `material-icons.LICENSE`. Copied from Google Fonts' CSS API,
+  `https://fonts.googleapis.com/icon?family=Material+Icons`, which serves
+  `https://fonts.gstatic.com/s/materialicons/v145/flUhRq6tzZclQEJ-Vdg-IuiaDsNc.woff2`
+  (md5 `53436aca8627a49f4deaaa44dc9e3c05`, fetched 2026-12-05). The glyphs
+  and their names are shown at <https://fonts.google.com/icons> (font
+  family: Material Icons); the upstream sources are Google's
+  link:https://github.com/google/material-design-icons[material-design-icons].
+  Names are checked against `lib/sysml_publisher/material-icons.txt`.
+- `assets/material-symbols.woff2` — **Material Symbols Outlined**, the
+  variable font (axes `FILL`, `GRAD`, `opsz`, `wght`), font version 2.987
+  (`Copyright 2026 Google LLC`), Apache License 2.0, its text shipped as
+  `material-symbols.LICENSE`. Copied from Google Fonts' CSS API,
+  `https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200`,
+  which serves
+  `https://fonts.gstatic.com/s/materialsymbolsoutlined/v389/kJEhBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oFsI.woff2`
+  (md5 `c5cd6c3dff88fa5f9cd0fa1c5691f3c2`, fetched 2026-12-05). Names are
+  checked against `lib/sysml_publisher/material-symbols.txt`, the font's
+  own ligature table.
+- `assets/mermaid.min.js` — link:https://mermaid.js.org[Mermaid] 12.3.0, MIT.
+- `assets/asciidoctor.css` — the Asciidoctor default stylesheet, MIT.
