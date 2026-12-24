@@ -7,6 +7,10 @@
 # Editor backups
 *~
 
+# OpenCode session files and temp task/session folders
+.opencode/
+.tmp/
+
 # Bundler installs gems in the repo (bundle config set --local path
 # vendor/bundle), so both folders stay local — anywhere in the tree.
 .bundle/
