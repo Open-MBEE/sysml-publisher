@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # SysmlPreview::Bridge over real HTTP: WEBrick answers the way the
 # extension host's renderer bridge does (EX-10) — a POST /dot or

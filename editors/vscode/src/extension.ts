@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // SysML Preview: a thin extension around the sysml-publish pipeline —
 // the live preview (-serve PORT, CLI-11) is the engine; this extension
 // is a launcher, a sync layer and a diagnostics surface (PLAN.md, the

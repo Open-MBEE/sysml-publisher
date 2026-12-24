@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The page tree (stage 3): which pages exist, where they are written, and
 # what each shows. The fixtures document their expected output in //

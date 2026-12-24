@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # Env#reqs and the reads the requirement relationship macros share
 # (macros/req_index.rb defines the index's shape).

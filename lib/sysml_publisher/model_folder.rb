@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 module SysmlPublisher
   # ModelFolder hands a folder of SysML v2 files to a sysml-grpc service and

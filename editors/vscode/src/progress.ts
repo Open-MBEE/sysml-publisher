@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The publish's page progress (EX-8): the driver's `page tree built`
 // record names the total the publish is about to convert, each
 // `page converted` record is one page done, and `macros loaded` starts

@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # test_helper is every test's setup: the library, the service helper, and
 # the fixtures' folder.

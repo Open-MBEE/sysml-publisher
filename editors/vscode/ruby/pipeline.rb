@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # pipeline.rb — the WASM engine's publish loop, run inside the
 # extension's Ruby VM (DS-5, EX-5): a model folder over the Connect

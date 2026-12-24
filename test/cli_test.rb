@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The CLI: usage errors, exit codes, flag precedence (CFG-3), logging.
 require_relative "test_helper"

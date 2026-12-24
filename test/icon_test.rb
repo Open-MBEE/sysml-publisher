@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # Sidebar icons (SB-7, SB-8): the @Publisher annotation's icon, colour
 # and font family, inherited over the element's generals breadth first,

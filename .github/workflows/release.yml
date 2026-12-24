@@ -1,3 +1,5 @@
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
 # release.yml — build the VS Code extension and attach the .vsix to a release.
 #
 # Triggered by pushing a tag like v0.8.1. The .vsix is built by

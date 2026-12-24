@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The extension over the real stack (EX-5, EX-6; the Servicetest
 // rule): the WASM engine publishes this workspace's small model
 // (test-workspace) through a sysml-grpc the extension starts itself,

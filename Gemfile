@@ -1,4 +1,6 @@
 # frozen_string_literal: true
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
 
 source "https://rubygems.org"
 

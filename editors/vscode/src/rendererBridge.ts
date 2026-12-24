@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The renderer bridge (EX-10): the loopback HTTP server that runs the
 // two program renders the WASM engine cannot — Graphviz's dot for a
 // diagram, draw.io's export for a drawio rendering. The engine's views

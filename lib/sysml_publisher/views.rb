@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The views module renders SysML v2 views, for the sysml-view macro
 # (requirement MC-21): the Service writes a view with

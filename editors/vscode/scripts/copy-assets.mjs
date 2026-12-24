@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // copy-assets.mjs — the Ruby side of the extension, assembled beside
 // the built JavaScript: the WASM module (the npm package's own,
 // matched ABI, js gem included), the pure-Ruby gems the pipeline needs

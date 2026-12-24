@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # sysml-iface-ends through the real stack, over the Go suite's iface-ends
 # fixture; the expectations are its // notes.

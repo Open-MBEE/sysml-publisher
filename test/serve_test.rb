@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The live preview (CLI-11): publish once, serve the site on a port,
 # republish when the model's files change; a failed republish keeps the

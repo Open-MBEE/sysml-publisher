@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # Module SysmlPublisher is the Ruby port of sysml-publish: it turns a folder
 # of SysML v2 textual models into a static HTML site, one page per element

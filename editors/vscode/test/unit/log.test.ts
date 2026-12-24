@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The log record parser (src/log.ts) in plain node: every message the
 // sysml-publish CLI reports is one NDJSON record (CLI-6, whose JSON
 // records the extension parses — the string keyword values are the

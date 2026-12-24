@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 module SysmlPublisher
   # Toml reads the strict subset of TOML the config file uses: a document of

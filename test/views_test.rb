@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # Views::InProcess through the real stack: testdata/views rendered by the
 # Service. Only the diagram runs Graphviz's dot, and a test that lays one

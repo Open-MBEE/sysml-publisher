@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The config file (CFG-1..CFG-6) and its TOML subset reader.
 require_relative "test_helper"

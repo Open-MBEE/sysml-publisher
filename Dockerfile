@@ -1,3 +1,5 @@
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
 # An image that builds a static HTML site from a SysML v2 model folder:
 #
 #   docker build -t sysml-publisher .

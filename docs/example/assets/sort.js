@@ -1,4 +1,4 @@
-// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: MIT
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 //
 // Sortable tables (SB-4): clicking a header cell sorts the table's rows by
 // that column. Progressive enhancement: the pages read exactly as before

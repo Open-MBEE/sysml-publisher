@@ -1,3 +1,5 @@
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
 # service_binary.rb — prints the sysml-grpc binary the integration
 # tests name by the sysmlGrpcPath setting: the repo's own rule
 # (Service.service_binary — the binary found on PATH, else one built

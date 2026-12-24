@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The site manifest (PT-7) and the page it names for a document: the
 // sync layer reads site.json after every site published record — it
 // never caches across publishes — and answers the page the active

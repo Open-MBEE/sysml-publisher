@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The site (stage 4): the rendered pages' HTML, the warnings as lines,
 # and the marked-folder write rule (CLI-4).

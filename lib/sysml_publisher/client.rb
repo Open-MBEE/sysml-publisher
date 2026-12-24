@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # No require of the grpc gem here: the generated stubs below this module
 # (sysml_publisher.rb requires them) are what carries it, and this file

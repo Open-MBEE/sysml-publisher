@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The manifest resolver (src/manifest.ts) in plain node: the site
 // manifest (PT-7, the sync side EX-2 reads) and the page it names for
 // a document — the sync layer's rules, checked against a manifest the

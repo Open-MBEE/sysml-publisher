@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The Connect transport for WASM Ruby (DS-5): the host's fetch — Node's
 # in the extension, a browser's elsewhere — awaited synchronously from

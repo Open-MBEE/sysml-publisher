@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The SysML service the extension starts (EX-5): the sysml-grpc binary
 // the sysmlGrpcPath setting names (a path, or a name looked up on
 // PATH), run with kernel-chosen ports — `-port 0 -report-address

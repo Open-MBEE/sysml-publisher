@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The warnings ledger (src/warnLedger.ts) in plain node: what the
 // records of the publish attempts leave shown (EX-3) — a full publish
 // replaces everything, a page publish (the update command, EX-11)

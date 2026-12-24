@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The bridge client (EX-10): the WASM engine's procs for the two
 # program renders — the extension host's renderer bridge runs dot and

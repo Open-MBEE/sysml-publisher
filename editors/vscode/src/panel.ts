@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The preview panel (PLAN.md's Phase 3): a webview whose content is an
 // iframe on the local preview server (CLI-11), the way the Live
 // Preview extension shows its server. The site's relative links, its

@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The renderer bridge (EX-10) over a stub program: the POST /dot and
 // /drawio endpoints, the cannot-run and failed-run statuses, and the
 // method guard. Plain node — no VS Code host.

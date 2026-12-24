@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # Servicetest answers the suite's address of a SysML service (§8): the
 # one SYSML_PUBLISH_TEST_API names, else a sysml-grpc this process starts

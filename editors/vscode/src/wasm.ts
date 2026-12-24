@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The WASM Ruby runtime (EX-5): the extension boots ruby+stdlib.wasm in
 // its own host (Node 26), preopens the workspace folder at /workspace,
 // and runs the Ruby driver's publish loop. Every publish is one

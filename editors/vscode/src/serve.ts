@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The preview's static server (EX-6): the site folder served on a
 // localhost port, the WEBrick role of the command line's -serve in the
 // extension's Node side. Files under the site folder, index.html for a

@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The core sysml-* macros (stage 5) through the real stack: a fixture
 # parsed by the service, rendered by Asciidoctor, assertions on the

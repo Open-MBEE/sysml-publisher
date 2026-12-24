@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # MC-18: every link a macro makes to a page is an Asciidoctor anchor
 # node carrying the element it leads to, converted by the output's

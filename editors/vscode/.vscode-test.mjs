@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from "@vscode/test-cli";
 import { resolve } from "path";
 

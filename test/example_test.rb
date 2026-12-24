@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The outside caller's view, as another Ruby program would write it: only
 # public requires, the service helper (this module's own test wiring, not

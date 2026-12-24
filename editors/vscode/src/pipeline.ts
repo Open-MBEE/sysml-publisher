@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The pipeline manager (EX-5, EX-6): it runs the publish loop the
 // extension is built around — a WASM Ruby VM in this host publishes the
 // workspace's model over the Connect surface to a sysml-grpc the

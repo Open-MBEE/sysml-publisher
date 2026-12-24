@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The run's log records, as the pipeline emits them: every message the
 // sysml-publish CLI reports goes to stderr as one structured NDJSON
 // record (the tool's -log-format json, CLI-6) — level, time, msg, and

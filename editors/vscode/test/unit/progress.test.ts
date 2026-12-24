@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The publish's page progress (src/progress.ts) in plain node: the
 // driver's `page tree built` names the total, each `page converted` is
 // one page done (EX-8), `macros loaded` starts a new attempt, and the

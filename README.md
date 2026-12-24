@@ -1,4 +1,4 @@
-# sysml-publish
+# sysml-publisher
 
 ## Concept
 

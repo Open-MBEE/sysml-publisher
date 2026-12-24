@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # sysml-value-table (MC-34) and sysml-value's composite and metadata
 # forms (MC-14) through the real stack, over the Go suite's value-table

@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The warnings ledger (EX-3): the pure half of the diagnostics — what
 // the records of the publish attempts leave shown — so the
 // page-scoping rules are testable in plain node, the way PageProgress

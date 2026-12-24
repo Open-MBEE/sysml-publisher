@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // The diagnostics (PLAN.md's Phase 4): the run's log records mapped
 // onto the model documents. Model errors are errors, model warnings and
 // macro warnings are warnings; each carries the file:line the record

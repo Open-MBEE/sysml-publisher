@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 # The rep attribute of the list macros (MC-33) through the real stack,
 # over the Go suite's replists fixture; the // notes state the expected

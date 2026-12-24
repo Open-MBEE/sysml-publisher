@@ -1,3 +1,4 @@
+// Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
 // Bundles the unit tests for plain node (mocha, no VS Code host):
 // they cover the modules that need no vscode API at run time — the log
 // record parser and the manifest resolver.

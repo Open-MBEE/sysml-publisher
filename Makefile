@@ -1,5 +1,5 @@
 # Copyright 2026 Petr Mukhachev
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 
 .PHONY: vscode-build vscode-package test vscode-test vscode-test-unit vscode-test-integration
 
