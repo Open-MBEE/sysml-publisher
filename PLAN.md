@@ -343,19 +343,19 @@ Lessons pinned:
   extension behaves differently from the repro". `test:integration`
   now runs `npm run build` before `vscode-test`.
 
-## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
+## Dynamic preview: index first, pages on demand — A then B2 (in progress, December 2026)
 
 Status: **M0, M1 and M2 done** (December 2026). M0's five commits: the
 golden pins, the Index, the migration, the PageResult contract; M1's:
 the render context, the index payload, the dynamic mode's Ruby side
-and its extension side; M2's: the seams, the browser engine and the
-parity — **the spike's questions answered: the engine boots in the
-browser (a headless-Chromium probe, ~3 s to the drivers loaded, ~4.3 s
-to the first pages), the same Core parses the model through the
-same-origin proxy, and a page's render is the server's byte for
-byte**. The integration suite over the real VS Code green (6 tests,
-61 s); the Ruby suite green (279 runs); the extension's unit suite
-green (54). M3–M4 not started. The decision this
+and its extension side; M2's: the seams, the browser engine, the
+parity — and the wiring proven twice over: headlessly (the probes) and
+in the real webview (the integration suite's client-renderer test:
+the worker booted in the panel, 4.0 s, rendered in 6 ms, its render
+the server's). **The integration suite is 7 tests green in 62 s; the
+Ruby suite 279 runs; the unit suite 54.** M3–M4 not started; the
+milestones below are as the implementation left them, M3 refined on
+M2's evidence. The decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
@@ -448,51 +448,85 @@ Milestones, each ending with the suite green:
   machinery stays the CLI's); the diagnostics feed from the index's
   warnings (replaced wholesale) and each page's posted ones (that
   page's replaced) — EX-3's rule with two sources now.
-- **M2 — the B2 spike.** The engine is served to the page, same
-  origin, no cache: the wasm module, the gems, the tool's lib, the
-  plugins, and the model files' contents. Sources gains an injection
-  seam — a files map, path to lines — so the browser VM locates macro
-  warnings without a filesystem (its text matching reads the model
-  files' lines, the same text the payload's locations come from).
-  serve.ts gains the same-origin proxy — `POST
+- **M2 — the B2 spike (done, as the lessons below record).** The
+  engine is served to the page, same origin, no cache: the wasm
+  module, the gems, the tool's lib, the plugins, and the model files'
+  contents. Sources gains an injection seam — a files map, path to
+  contents — so the browser VM locates macro warnings without a
+  filesystem. serve.ts gains the same-origin proxy — `POST
   /api/sysml.SysMLService/<Method>` forwarded to the service's
   Connect endpoint, `/bridge/dot` and `/bridge/drawio` to the
   renderer bridge — which replaces CORS entirely, works for any
   service (a remote `-api` one too) and keeps the service's address
   private; `ConnectWasm::Fetch` already rides the host's fetch, so
   the browser's works unchanged. A Web Worker inside the preview
-  iframe boots @ruby/wasm-wasi, loads the gems and the lib, and a
-  minimal driver renders one fixture page from the payload — fetched
-  from `/index.json`: the page's representations as a lightweight
-  node (the PageRenderer asks only for the own and inherited reps,
-  the id and the qualified name), the tree as a Pages adapter for the
-  macros' links (MapPages' shape, hrefs by dir — MC-18) — with a
-  model client riding the proxy, posting its warnings; a parity
-  harness compares the answer against the server's `PageResult`. The
-  learnings gate M3: the boot time and the memory per tab, the
-  worker's lifecycle, the JS interop under the browser build, the
-  model hash's lifetime through the proxy, and whether Sources
-  locates from the injected files map.
-- **M3 — B2 productized.** `ruby/page_renderer.rb`, the browser
-  driver: takes the payload, the model files' contents and the
-  plugins, registers the macros, renders one page, posts its warnings
-  to `/warnings`. A setting (`clientRenderer`:
-  auto | browser | server, default auto) prefers the browser renderer
-  with an automatic fallback to the server endpoint on a boot failure
-  or a worker crash (one restart attempt); the shell consumes the
-  `PageResult` identically either way. The views render through the
-  proxy (dot and drawio over `/bridge`, the service's renderers over
-  `/api/RenderView`); the worker's VM lives across pages, its
-  `PageResult` cache drops on a model hash change, and the client
-  renderer joins the records (`client engine booted`, `page rendered`
-  with its duration). Parity tests over the fixtures join the
-  integration suite.
+  iframe boots @ruby/wasm-wasi over the browser WASI shim — the
+  engine's files seeded as `/app`, the workspace's as `/workspace` —
+  and runs **the same driver the extension host runs**: the shared
+  Core (`pipeline_shared.rb`) parses the model through the proxy,
+  builds the index and renders pages, booted with `write_site` false
+  (the site is the extension's server's). The payload-fed driver the
+  plan first sketched — the page's representations as a lightweight
+  node, the tree as a Pages adapter — was the design the shared Core
+  replaced: one engine code, parity by construction, the warm-up
+  render stored for the harness. A parity harness compares the
+  worker's answer against the server's `PageResult`; the learnings
+  gate M3.
+- **M3 — B2 productized, five strides, each green before the next.**
+  The driver exists (M2's `page_renderer.rb`, the shared Core booted
+  with `write_site` false); what M3 adds is the default, the hardening
+  and the gate:
+  1. **The mermaid asset in the payload's own terms.** `dynamic_site`
+     writes `mermaid.min.js` when any page's representations carry a
+     figure (a substring check over the payload's bodies, which the
+     layout already holds) — closing the one known functional
+     divergence: in browser mode the worker never writes the asset
+     (`write_mermaid` is the site-writing boot's), so a figure page
+     rendered there draws nothing. Pinned by a unit test.
+  2. **The client records, safely named.** The worker's POSTs the
+     manager already stores become DEBUG records with message names
+     that never trigger the panel reload — `client engine booted`
+     (with its duration), `client page rendered` (with its duration
+     and element) — so EX-8 carries the client side without the boot
+     loop the store's route was cut off to avoid.
+  3. **`auto`, not yet the default.** The setting becomes
+     `server | browser | auto`: `auto` boots the worker eagerly and
+     renders there first, falling back to the endpoint per navigation;
+     a failed worker (`onerror` or a failed boot) is dropped for the
+     shell's life — one restart attempt, no repeated boots burning
+     4 s per click. The first navigation's grace — the boot is ~4 s
+     and the first click would otherwise hit the endpoint — is a
+     small await-or-fallback, decided with the UX in hand.
+  4. **The parity gate, over the corpus.** A headless harness (the
+     wiring probe's shape) renders every documented page of every
+     parsing `testdata/` fixture twice — worker (one Chromium boot,
+     all pages) and server (the Ruby driver) — and compares
+     `doc.page` field by field; the tolerated nondeterminism is the
+     durations, the timestamps and the records array. It joins the
+     suite as a test that skips without Chromium, per the Servicetest
+     convention.
+  5. **The default flips to `auto`** only when the corpus is green
+     and the integration suite is (the webview test becoming the
+     `auto` test: boot, render, kill the worker, the endpoint's page
+     still rendering).
+  Two rules the strides keep: **the document-names invariant** — the
+  model hash covers the parse's file paths, so every engine parses
+  the same workspace-relative names from the same `modelDir`, or the
+  versioning 409s silently (M2 measured three hashes for one model
+  under three paths; M3 pins it with a test); and **the staleness
+  path stays the reload's** — the watcher rebuilds the index, the
+  panel reloads, the worker re-boots. A `rebuild` message over the
+  panel's existing postMessage voice would turn a 4 s reload into a
+  ~0.5 s rebuild, but it is added only if edits feel sluggish with
+  the reload — measure, then decide.
 - **M4 — requirements and docs.** requirements.org gains the DP-*
   requirements (the index-only start, the lazy pages, the two
   contracts — the `PageResult` and the index payload —, the
-  versioning by model hash, the cache and refresh rules, the client
-  renderer and its fallback, the same-origin proxy, the warnings
-  channel) and amends the EX rules the dynamic mode moves: EX-2 (the
+  versioning by model hash and the document-names rule it rests on,
+  the cache and refresh rules, the client renderer with `auto` and
+  its fallback, the same-origin proxy, the warnings channel, the
+  panel's and the page's voices) and amends the EX rules the dynamic
+  mode moves: EX-2 (the
   panel refresh is the shell's index refetch), EX-3 (the two warning
   sources — the index's, replaced wholesale, and the page's posted
   ones, that page's replaced), EX-6 (the watcher rebuilds the index;
@@ -702,6 +736,41 @@ the window the spike's debugging needed and M3's keep. Lessons pinned:
   worker is a second VM beside the extension host's: the memory and
   the CPU are the boot's cost, M3's `clientRenderer: auto` weighs them
   against the instant first page.
+- **The data island sat inside the tree box, and the widget's cleanup
+  took it.** sidebar.js replaces `.sidebar-tree`'s markup with the
+  widget (SB-6), and the controller read the shell's tree data from
+  the element inside that box — gone with it, and the controller's
+  guard returned silently, so the worker never booted and nothing
+  said why. The island is data, not markup: it sits beside the box
+  now, and the guard warns (to the console and the store). The
+  wiring probe (`scripts/wiring-probe.mjs`) walked to it — the real
+  shell, headless Chromium, every actor reporting through the store
+  with its own key — and the same probe caught the fix's own bug:
+  an ERB comment written to end in `#>` instead of `%>` swallows
+  everything to the next `%>` — the box, the element and the
+  expression whole.
+- **The model hash covers the documents' names.** The same bytes
+  parse to different hashes under different paths — relative,
+  absolute, /workspace: three values, measured. The engines agree
+  because both parse workspace-relative names from the same
+  `modelDir`; a probe that built the server side from an absolute
+  path answered every render stale. The invariant is M3's to pin.
+- **The store keeps the last record per key, and "booted" must be
+  one of them.** The worker's final `booted` rode only the page's
+  message channel; the store's last phase stayed `index-built`, and
+  the harness timed out on a boot that had fully succeeded. The
+  completion is a stored phase now, like the others.
+- **Every layer has a voice, permanently.** The panel's: postMessage
+  (the one channel a webview's CSP cannot take) — its boot, the
+  iframe's load, its errors — one DEBUG record each in the manager's
+  stream. The page's: a window-error hook in the shell and the
+  controller's own failures, POSTing to the store's
+  `/client-render/_page-error`. The harness's: a wait that times out
+  carries the voices with it, naming what it saw. And the render
+  document's own records are a flush race from empty — the stdout
+  lines arrive as the VM writes, the doc is composed when the eval
+  answers — so they ride when they arrive, and the boot phases carry
+  the reliable ones.
 
 Open decisions, and where this refinement leaves them:
 
@@ -722,12 +791,24 @@ Open decisions, and where this refinement leaves them:
    never written. The full static publish stays the CLI's; an
    extension command that publishes the whole site statically is a
    later optional phase, not this plan's.
-4. The model hash's lifetime — **open, an M1 experiment:** a service
-   that evicts an old hash answers a page request with a miss; the
-   409 path refetches the index. The eviction behaviour is verified
-   against the real service before the page cache relies on it.
+4. The model hash's lifetime — **half answered by M2's
+   measurement:** the hash is stable across parses and service
+   instances for identical document names (the names are part of what
+   it covers), so the versioning holds as long as the
+   document-names invariant does. What remains open is eviction — a
+   service that drops an old parsed model answers a page request with
+   a miss; the 409 path refetches the index. Verify the eviction
+   behaviour against the real service before the page cache relies
+   on it.
 5. Scope — **unchanged:** the extension first; a dynamic `-serve` in
    the CLI is a later, optional phase.
+6. M3's two judgment calls, both measure-then-decide: the first
+   navigation's grace (a short await-or-fallback while the worker
+   boots, or the endpoint answering the first click), and the
+   `rebuild` message (the reload path is correct and costs a ~4 s
+   worker boot per model edit in client mode; the message would make
+   it ~0.5 s, and is added only if edits feel sluggish with the
+   reload).
 
 The risks the plan carries: the browser WASM cost (the ~11 MB
 gzipped payload and the boot per tab — the worker reuse mitigates, M2
