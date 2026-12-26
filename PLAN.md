@@ -346,17 +346,19 @@ Lessons pinned:
 ## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
 
 Status: **M0 done** (December 2026, five commits: the golden pins, the
-Index, the migration, the PageResult contract); M1–M4 not started. The
-decision this section records: the
-preview becomes dynamic — a preview start builds only the index (the
-tree, the titles, the icons, the manifest) and serves a shell whose
-body is empty; page bodies are produced on demand as one serializable
-`PageResult`, first by the extension host's WASM engine (A), then by
-the same Ruby renderer running in the browser under WASM Ruby (B2),
-which dials the sysml-grpc service itself over Connect — through a
-same-origin proxy, so no REST layer is added and no CORS is asked of
-the service. The static publish (the CLI, docs/example) is untouched,
-and the server-side rendering stays as the fallback.
+Index, the migration, the PageResult contract); **the plan below is
+the refinement on M0's evidence** — the milestones M1–M4 and the
+decisions are as the implementation left them. The decision this
+section records: the preview becomes dynamic — a preview start builds
+only the index (the tree, the titles, the icons, the manifest) and
+serves a shell whose body is empty; page bodies are produced on
+demand as one serializable `PageResult`, first by the extension host's
+WASM engine (A), then by the same Ruby renderer running in the
+browser under WASM Ruby (B2), which dials the sysml-grpc service
+itself over Connect — through a same-origin proxy, so no REST layer
+is added and no CORS is asked of the service. The static publish (the
+CLI, docs/example) is untouched, and the server-side rendering stays
+as the fallback.
 
 The one seam that makes the two one plan: the shell never knows where
 a `PageResult` came from. Render splits into an IndexBuilder (the
@@ -365,50 +367,87 @@ locations) and a PageRenderer (one page: the model client, the pages
 map, the views, the macro registry and the warning sink in; the
 `PageResult` out — the element, its qualified name, the title's html
 and text, the own and the inherited bodies, the warnings with their
-fields apart, the assets the page needs), the contract is JSON, and
-the renderer holds no host I/O: no stdout, no disk, no Node or WASI
+fields apart, the assets the page needs), and there are **two JSON
+contracts**: the `PageResult` (one page's rendering) and the index
+payload (the tree as the sidebar reads it, the titles, the hrefs, the
+locations, and every page's representations — the bodies included).
+The renderer holds no host I/O: no stdout, no disk, no Node or WASI
 assumption. MC-3 (a representation converts on every page that shows
 it) and MC-7 (one warning per page and macro) live inside the
 PageRenderer, wherever it runs.
 
 Milestones, each ending with the suite green:
 
-- **M0 — the split, no behaviour change.** `Render.tree` and
-  `Site.render` become the composition of the IndexBuilder and the
-  PageRenderer; the static site's output stays byte-identical (a
-  golden test pins it). Titles are extracted without converting
-  bodies: per representation, load the header only and read the
-  doctitle (parse, no convert — the macros never run), then PG-8's
-  untitled-N, PG-6's empty-ancestor name and PG-9's sibling dedup;
-  measure the load, and fall back to a first-line `= Title` parse
-  with the title line alone converted if it is too heavy. The
-  `PageResult` JSON shape is pinned by a test — it is B2's contract.
-- **M1 — the dynamic preview in the extension (A).** The driver gains
-  `build_index` and `render_page` beside `publish` (STATE keeps the
-  open model, the index, and a `PageResult` cache keyed by model hash
-  and element); serve.ts serves the shell at `/` and at every page
-  path (the tree's relative links keep working), `/index.json` (the
-  index payload with the model hash, no-cache, PT-7's read-fresh
-  rule), `/page/<element>?v=<hash>` (the `PageResult`; a hash
-  mismatch answers 409 so the shell refetches the index) and
-  `/warnings` (macro warnings posted back to the manager). The engine
-  writes the shell, the assets and `index.json` into the site folder
-  at index build — the pages are never written. `preview.js` fetches
-  the index on load, builds the sidebar over the tree data,
-  intercepts the site's links, fetches the page, swaps the main
-  content, updates the title, the active item and the URL, and
-  re-fetches the index on a browser reload — the tree cache updates
-  on refresh. The manager's start builds the index alone (a fast
-  first paint, an empty body), the watcher rebuilds the index on a
-  change (parse errors stay visible) while the bodies stay lazy,
-  Update Current Page becomes a `render_page` of the resolved element
-  (no merge write, no SB-12 names-lock — the index has every title),
-  and the diagnostics take the macro warnings from each `PageResult`
-  with EX-3's replace rules.
+- **M0 — the split, no behaviour change (done, see the lessons and
+  the measurement below).** `Render.tree` and `Site.render` are the
+  composition of the Index and the PageRenderer; the static site's
+  output stayed byte-identical (the golden pins, and a regenerating
+  docs/example run whose only diff was the manifest's timestamp).
+  Titles are extracted without converting bodies — by the
+  full-parse-with-no-convert read the lessons below record, not the
+  header-only parse this plan first bet on — and the `PageResult`
+  JSON is pinned as B2's contract.
+- **M1 — the dynamic preview in the extension (A), three strides.**
+  *The context* (still no behaviour change): `Render.tree`'s middle —
+  the registry with the macros and the plugins on it, the index, the
+  shared Sources — becomes `Render.context(t, options)`, and
+  `Render.page(ctx, node)` answers one page's `PageResult` with that
+  page's warnings alone (the warning sink and its dedup are per
+  render; the registry and the index are the context's, shared
+  across a preview's page renders); `Render.tree` is the context plus
+  every page, its output unchanged — the golden pins hold. The
+  PageRenderer's tree dependency narrows to the by-id lookup its
+  error messages use. *The payload*: the index answers its JSON —
+  the tree as the sidebar reads it (title, name, key, href from the
+  site root, icon, the empty-page class) with every page's manifest
+  fields (element, qualified name, file/line — PT-7) and its
+  representations (the own and the inherited bodies, with their ids
+  and owners) — one snapshot, pinned by a contract test as the
+  PageResult is. The bodies ride the payload by decision: the
+  browser renderer (B2) then needs no Tree.build, no inheritance
+  walk, no structure query — the payload beside the model client is
+  the whole input — and the extension engine's own `render_page`
+  reads its in-memory tree either way. A page is asked for by
+  qualified name, the manifest's and CLI-13's key. *The dynamic
+  mode*: the driver gains `build_index(n, auto)` (parse, Tree.build,
+  the registry with the plugins, the index, the payload) and
+  `render_page(qualified_name)` (CLI-13's rules: an unknown name is
+  reported and the attempt failed; a pageless element warns and
+  answers nothing) beside `publish`; STATE keeps the client, the open
+  model, the tree, the index, the context and a `PageResult` cache
+  keyed by model hash and element. `build_index` writes the site
+  folder's shell, the assets, `index.json` (the payload), `site.json`
+  (the manifest — the extension's sync reads it as today, PT-7) and
+  the marker; the pages are never written. The failure rules are
+  CLI-11's: a first index failure fails the preview, a later one
+  keeps the last good index and its pages while it reports; a plugin
+  that raises fails the index build (EX-7). serve.ts serves the shell
+  at `/` and at any path that is neither a file nor an API (deep
+  links), `/index.json` (no-cache, the read-fresh rule),
+  `/page/<qualified name>?v=<hash>` (the `PageResult`, its as_json
+  grown additively with the page's warnings and its mermaid need; a
+  hash mismatch answers 409 so the shell refetches the index) and
+  `/warnings` (the page's warnings posted to the manager).
+  `preview.js` fetches the index on load, builds the sidebar over the
+  payload, intercepts the site's links, fetches the page, swaps the
+  main content, updates the title, the active item and the URL, draws
+  the mermaid the page asks for, posts the warnings, and re-fetches
+  the index on a browser reload. The manager's start builds the index
+  alone (a fast first paint, an empty body); the watcher rebuilds the
+  index on a change and the panel reloads — the shell's index refetch
+  is the tree-cache update on refresh; Update Current Page drops the
+  resolved page's cache and refetches it (no merge write, no SB-12
+  names-lock — the index has every title; the static single-page
+  machinery stays the CLI's); the diagnostics feed from the index's
+  warnings (replaced wholesale) and each page's posted ones (that
+  page's replaced) — EX-3's rule with two sources now.
 - **M2 — the B2 spike.** The engine is served to the page, same
   origin, no cache: the wasm module, the gems, the tool's lib, the
-  plugins, and the model files' contents (Sources' warning
-  locations). serve.ts gains the same-origin proxy — `POST
+  plugins, and the model files' contents. Sources gains an injection
+  seam — a files map, path to lines — so the browser VM locates macro
+  warnings without a filesystem (its text matching reads the model
+  files' lines, the same text the payload's locations come from).
+  serve.ts gains the same-origin proxy — `POST
   /api/sysml.SysMLService/<Method>` forwarded to the service's
   Connect endpoint, `/bridge/dot` and `/bridge/drawio` to the
   renderer bridge — which replaces CORS entirely, works for any
@@ -416,16 +455,21 @@ Milestones, each ending with the suite green:
   private; `ConnectWasm::Fetch` already rides the host's fetch, so
   the browser's works unchanged. A Web Worker inside the preview
   iframe boots @ruby/wasm-wasi, loads the gems and the lib, and a
-  minimal driver renders one fixture page from {api: `/api`, the
-  model hash, the element, the pages, the plugins, the file
-  contents}; a parity harness compares the answer against the
-  server's `PageResult`. The learnings gate M3: the boot time and the
-  memory per tab, the worker's lifecycle, the JS interop under the
-  browser build, how the model hash and the file contents are handed
-  in, and whether Sources works from provided contents.
+  minimal driver renders one fixture page from the payload — fetched
+  from `/index.json`: the page's representations as a lightweight
+  node (the PageRenderer asks only for the own and inherited reps,
+  the id and the qualified name), the tree as a Pages adapter for the
+  macros' links (MapPages' shape, hrefs by dir — MC-18) — with a
+  model client riding the proxy, posting its warnings; a parity
+  harness compares the answer against the server's `PageResult`. The
+  learnings gate M3: the boot time and the memory per tab, the
+  worker's lifecycle, the JS interop under the browser build, the
+  model hash's lifetime through the proxy, and whether Sources
+  locates from the injected files map.
 - **M3 — B2 productized.** `ruby/page_renderer.rb`, the browser
-  driver: registers the macros and the plugins, renders one page,
-  posts its warnings to `/warnings`. A setting (`clientRenderer`:
+  driver: takes the payload, the model files' contents and the
+  plugins, registers the macros, renders one page, posts its warnings
+  to `/warnings`. A setting (`clientRenderer`:
   auto | browser | server, default auto) prefers the browser renderer
   with an automatic fallback to the server endpoint on a boot failure
   or a worker crash (one restart attempt); the shell consumes the
@@ -437,16 +481,24 @@ Milestones, each ending with the suite green:
   with its duration). Parity tests over the fixtures join the
   integration suite.
 - **M4 — requirements and docs.** requirements.org gains the DP-*
-  requirements (the index-only start, the lazy pages, the
-  `PageResult` contract, the versioning by model hash, the cache and
-  refresh rules, the client renderer and its fallback, the
-  same-origin proxy, the warnings channel) and amends EX-2/3/6/8/11
-  where the behaviour changed; the decisions are recorded (DS-6 the
-  split and the contract, DS-7 the browser renderer, the proxy and
-  the fallback). AGENTS.md §3/§5.6, the extension's README and the
-  root README's preview section follow; the spike harness is removed,
-  and docs/example is regenerated only if the static templates
-  changed (they should not).
+  requirements (the index-only start, the lazy pages, the two
+  contracts — the `PageResult` and the index payload —, the
+  versioning by model hash, the cache and refresh rules, the client
+  renderer and its fallback, the same-origin proxy, the warnings
+  channel) and amends the EX rules the dynamic mode moves: EX-2 (the
+  panel refresh is the shell's index refetch), EX-3 (the two warning
+  sources — the index's, replaced wholesale, and the page's posted
+  ones, that page's replaced), EX-6 (the watcher rebuilds the index;
+  the pages are lazy), EX-8 (no batch conversion to count — the
+  progress bar carries the index build and shows a page's conversion
+  transiently), EX-11 (the update command is a cache-drop refetch;
+  the static merge-write machinery and SB-12's names-lock stay the
+  CLI's own). The decisions are recorded (DS-6 the split and the two
+  contracts, DS-7 the browser renderer, the proxy and the fallback).
+  AGENTS.md §3/§5.6, the extension's README and the root README's
+  preview section follow; the spike harness is removed, and
+  docs/example is regenerated only if the static templates changed
+  (they should not).
 
 Ordering: M0 → M1 → M2 → M3 → M4; M2's asset serving and its proxy
 can start beside a late M1.
@@ -551,24 +603,31 @@ timestamp. Lessons pinned:
   above), not by hand; the byte-for-byte site pins are why this split
   could move fast.
 
-Open decisions, to be answered in M1 and M2 (they change M1's shape):
+Open decisions, and where this refinement leaves them:
 
-1. Unvisited pages' macro warnings — lazy rendering shows a page's
-   macro warnings only after it is visited, a real change against the
-   full publish. Accept it, or an opt-in background full render for
-   the diagnostics?
-2. Warning locations without the model files — serve the model files
-   read-only into the browser VM, or precompute the rep locations in
-   the index (M2 decides).
-3. What the dynamic preview writes — the shell, the assets and
-   `index.json` only (the recommendation; the pages are never
-   written), and whether a full static publish stays available as a
-   command.
-4. The model hash's lifetime — a service that evicts an old hash
-   answers the page request with a miss: the 409 path refetches the
-   index; the eviction behaviour is to be verified.
-5. Scope — the extension first; a dynamic `-serve` in the CLI is a
-   later, optional phase.
+1. Unvisited pages' macro warnings — **decided: accepted.** The index
+   build's warnings (parse, tree, titles, icons) replace wholesale
+   and are always fresh; a page's body warnings appear with its first
+   rendering and replace that page's — EX-3's rule with two sources.
+   No background full render: the cost it reintroduces is the one the
+   dynamic preview exists to avoid, and the CLI's full publish
+   remains the eager report.
+2. Warning locations without the model files — **decided for M2:**
+   Sources takes an injected files map, and the model files are
+   served read-only to the browser VM — their lines are the location
+   machinery's input, the same text the payload's locations come
+   from.
+3. What the dynamic preview writes — **decided:** the shell, the
+   assets, `index.json`, `site.json` and the marker; the pages are
+   never written. The full static publish stays the CLI's; an
+   extension command that publishes the whole site statically is a
+   later optional phase, not this plan's.
+4. The model hash's lifetime — **open, an M1 experiment:** a service
+   that evicts an old hash answers a page request with a miss; the
+   409 path refetches the index. The eviction behaviour is verified
+   against the real service before the page cache relies on it.
+5. Scope — **unchanged:** the extension first; a dynamic `-serve` in
+   the CLI is a later, optional phase.
 
 The risks the plan carries: the browser WASM cost (the ~11 MB
 gzipped payload and the boot per tab — the worker reuse mitigates, M2
