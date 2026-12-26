@@ -345,10 +345,12 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
 
-Status: **M0 done** (December 2026, five commits: the golden pins, the
-Index, the migration, the PageResult contract); **the plan below is
-the refinement on M0's evidence** — the milestones M1–M4 and the
-decisions are as the implementation left them. The decision this
+Status: **M0 and M1 done** (December 2026). M0's five commits: the
+golden pins, the Index, the migration, the PageResult contract; M1's:
+the render context, the index payload, the dynamic mode's Ruby side
+and its extension side — the suite green through every stride (276
+runs) and the integration suite over the real VS Code green (6 tests,
+61 s). M2–M4 not started. The decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
@@ -607,6 +609,50 @@ timestamp. Lessons pinned:
   first red run of the migration was found by it (the raw titles
   above), not by hand; the byte-for-byte site pins are why this split
   could move fast.
+
+**M1 is done.** The render context (`Render.context` +
+`Render.page`), the index payload (`Site.index_payload`, the tree,
+the manifest fields and the representations in one document), and the
+dynamic mode end to end: the driver's `build_index` and `render_page`
+under WASM, the shell whose sidebar is the payload's tree and whose
+pages are never written, the controller (preview.js) fetching each
+page from the endpoint, and the extension's routes beside the static
+files. A preview start builds the index in ~1.4 s for the test
+workspace (3 pages) and serves immediately; the bodies answer on
+demand. The integration suite over the real VS Code is green (6
+tests, 61 s), the unit suites green (the Ruby 276 runs, the
+extension's 51). Lessons pinned:
+
+- **The engine serves one call at a time.** A page asked while an
+  index build is in flight is answered 404 by the server (the
+  late-bound bridge refuses to queue a second evalAsync), and the
+  asking shell shows its not-found face and retries on the next
+  navigation — the integration test's first pageDoc hit exactly that,
+  fetching the instant the manifest appeared (the manifest is written
+  before the build's records land). A pageDoc that polls, re-reading
+  the served hash each attempt, is the suite's answer.
+- **The record vocabulary grew by three, and the ledger's two
+  sources fell out of it.** `index built`/`index rebuilt` are full
+  verdicts whose pages' macro warnings clear; `page rendered` and the
+  shell's posted batch are that page's verdicts; the model's warnings
+  are the index build's own, for a page render parses nothing. The
+  first draft of the page verdict copied the model buffer — which a
+  page render leaves empty, wiping the shown model warnings — the
+  ledger's unit test caught it.
+- **WASI answers ENOSYS for what it does not implement.** The atomic
+  site write stages in a sibling folder the swap renames into place —
+  under WASI the staging folder cannot even be created, and the swap's
+  rescue list had no ENOSYS, so the preview died instead of falling
+  back to the in-place write. ENOSYS joined both rescues; the
+  in-place write is the December-proven path under WASM.
+- **A driver test with an empty `base_url` misses the canonical-link
+  branch.** The bare `escape` bug survived the driver test because
+  the ternary short-circuited before the branch; the site test with a
+  base URL set is its pin now (`test_the_shell_carries_the_canonical_link_when_a_base_url_is_set`).
+- **Test the decoded body, never the JSON text.** The first mermaid
+  wait grepped `JSON.stringify(view.page)` for `<pre class="mermaid">`
+  — the JSON escapes the quotes, so the pre was there and the grep
+  could not see it. The bodies, joined and searched, are the thing.
 
 Open decisions, and where this refinement leaves them:
 

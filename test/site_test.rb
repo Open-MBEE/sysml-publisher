@@ -431,6 +431,21 @@ module SysmlPublisher
                    }, wire["tree"][0]["children"][6])
     end
 
+    # The dynamic preview's shell: the canonical link (CFG-5) when a
+    # base URL is set — the branch a bare call once missed (the escape
+    # bug the driver test's empty base_url never reached).
+    def test_the_shell_carries_the_canonical_link_when_a_base_url_is_set
+      m = load_fixture("smoke")
+      t = Tree.build(model: m)
+      ctx = Render.context(t, Render::Options.defaults, [])
+      site = Site.dynamic_site(tree: t, index: ctx.index, assigned: ctx.assigned,
+                               title: "", base_url: "https://example.com/docs",
+                               model_hash: m.model_hash)
+      html = site.files.fetch("index.html")
+      assert_includes html, '<link rel="canonical" href="https://example.com/docs/">'
+      assert_includes html, "<title>Model documentation</title>"
+    end
+
     # CFG-5: canonical joins the base URL and a page's folder, escaping
     # its segments as the pages' links do; no base URL, no canonical.
     def test_canonical

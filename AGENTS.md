@@ -740,68 +740,85 @@ What is worth knowing to change it:
   address, TERM then KILL on stop), preflights it with plain
   `node:http` (any HTTP answer counts; a dead address fails as a
   message), serves the site folder (`src/serve.ts`), boots the VM, and
-  publishes. The extension's own acts join the records through the
-  same shape (`emit`: `service started`/`service stopped`, `preview
-  failed`; EX-8): a consumer of the stream sees the service boundary,
-  and a service that died between publishes is reported with its own
-  last words (the tail `SysmlService.logTail` keeps). The views
-  render in the engine where they need no program (EX-9): the driver
-  passes a `Views::InProcess` whose procs are `SysmlPreview::Bridge`
+  builds the dynamic preview's index (PLAN.md): the shell is the site
+  — the sidebar's tree data embedded, the pages never written — and
+  the pages' bodies answer from the page endpoint, one page rendered
+  on demand over the context the index build shares. The manager's
+  routes (`src/serve.ts`, the late-bound bridge the manager's runtime
+  answers through): `/page/<qualified name>?v=<hash>` the driver's own
+  JSON document, 409 when the asking shell's hash is not the served
+  one (the shell reloads, the index as it now is); `POST /warnings`
+  the shell's posted batch, the ledger's page verdict (EX-3's second
+  source); every path that is neither a file nor a route is the shell
+  — deep links included, a missing asset still 404. The engine serves
+  one call at a time: a page asked while an index build is in flight
+  answers 404, and the asking shell retries on its next navigation.
+  The extension's own acts join the records through the same shape
+  (`emit`: `service started`/`service stopped`, `preview failed`;
+  EX-8): a consumer of the stream sees the service boundary, and a
+  service that died between builds is reported with its own last
+  words (the tail `SysmlService.logTail` keeps). The views render in
+  the engine where they need no program (EX-9): the driver passes a
+  `Views::InProcess` whose procs are `SysmlPreview::Bridge`
   — mermaid, plantuml and d2 are the service's RenderView answers,
-  the page's mermaid.js drawing the mermaid rendering; dot and drawio
-  are posts to the renderer bridge (`src/rendererBridge.ts`), the
-  host's loopback HTTP server that runs their programs, the programs
-  the `dotPath` and `drawioPath` settings name (EX-10, the CLI's
-  `-dot`/`-drawio`). `ruby/bridge.rb` is the client, riding the same
-  fetch transport the ConnectClient dials the service through; a dot
-  that cannot run or fails fails its macro, a drawio that cannot run
-  or fails is its source (MC-21).
+  the shell's controller drawing the mermaid rendering and the
+  mermaid.min.js written when a page's render asks for it (MC-25);
+  dot and drawio are posts to the renderer bridge
+  (`src/rendererBridge.ts`), the host's loopback HTTP server that
+  runs their programs, the programs the `dotPath` and `drawioPath`
+  settings name (EX-10, the CLI's `-dot`/`-drawio`). `ruby/bridge.rb`
+  is the client, riding the same fetch transport the ConnectClient
+  dials the service through; a dot that cannot run or fails fails its
+  macro, a drawio that cannot run or fails is its source (MC-21).
   The model watcher polls every 2 s — the same mtime+size
   snapshot rules the CLI's watcher runs, with the baseline taken
-  before the first publish (a file written during it is a change, not
+  before the first build (a file written during it is a change, not
   an absorbed one) and the trigger named in a DEBUG `republish
-  trigger` record (EX-8) — and republishes; the start's steps carry
-  their durations (`server started`, `engine booted`, DEBUG) and
+  trigger` record (EX-8) — and rebuilds the index; the start's steps
+  carry their durations (`server started`, `engine booted`, DEBUG) and
   `preview stopped` carries the session's totals (EX-8); the CLI-11
   rules live in the Ruby driver (`ruby/pipeline.rb`), which also keeps
   the CLI-6 record vocabulary, so `src/log.ts`, the panel and the
   diagnostics are the same code for a spawned run's output and the
-  engine's. The driver loads the workspace's plugins every publish
+  engine's. The driver loads the workspace's plugins every build
   (EX-7): every .rb under the `macrosDir`, sorted, through
   `Macros.load_file` — so a plugin change needs no restart; each
-  publish logs a `macros loaded` record with the count. The
-  manager re-preflights the service before every republish: see the
-  fetch-crash lesson below. The publish's progress is a record set the
-  manager counts (EX-8): the driver's INFO `page tree built` names the
-  total, the render's per-page `page converted` is INFO in the driver
-  (the `ProgressLogger` promotes that one record; the CLI keeps it
-  DEBUG), and the manager's `PageProgress` (src/progress.ts, unit
-  tested) turns them into the `onProgress` listener — the status bar
-  item shows n/N while the publish runs, the serving and failed states
-  resetting it.
-  **The driver keeps state across publishes** (EX-6, EX-11; the VM
-  lives, so module-level state does too — `STATE` in `ruby/pipeline.rb`):
-  the client, the watched contents (the model files' and the plugins',
-  by path — a skip's key, contents not stamps), and the pages array of
-  the last full publish's manifest. A watcher-triggered publish whose
-  contents match reports `site unchanged` and dials nothing; a first
-  publish, an explicit one, and a page publish never skip; a restart
+  build logs a `macros loaded` record with the count. The manager
+  re-preflights the service before every rebuild: see the
+  fetch-crash lesson below. There is no batch conversion to count in
+  the dynamic mode (PLAN.md): the driver's INFO `page tree built`
+  names the whole tree, and a page's render is one `page rendered`
+  record — the status bar's serving and failed states reset it.
+  **The driver keeps state across builds and page renders** (EX-6,
+  EX-11; the VM lives, so module-level state does too — `STATE` in
+  `ruby/pipeline.rb`): the client, the watched contents (the model
+  files' and the plugins', by path — a skip's key, contents not
+  stamps), the manifest's pages array of the last full publish
+  (publish, the static path), and — the dynamic mode's (PLAN.md) — the
+  open model (a page's render reads it), the tree, the render context
+  (the registry, the index, the assigned titles), the model hash the
+  versioning keys on, and the pages' rendered cache. A
+  watcher-triggered build whose contents match reports `index
+  unchanged` and dials nothing; a first build never skips; a restart
   forgets. `preview stopped` totals the unchanged ticks too.
   **The update command** (EX-11, `Sysml-Preview: Update Current
   Page`): the extension resolves the active document's page through
-  the manifest (the caret's) and `manager.publishPage` publishes it
+  the manifest (the caret's) and `manager.publishPage` renders it
   alone — the driver resolves the qualified name against the whole
   tree (CLI-13's rules: unknown → `page update failed`, a pageless
-  element → `no page generated` and nothing written), merge-writes the
-  page into the marked site folder, and rewrites the manifest complete
-  — the refreshed entry spliced into the held pages — so PT-7's
-  read-fresh rule needs nothing from the extension. The success record
-  is `site republished` carrying `page:`, which is what the
-  diagnostics' page-scoping keys on (EX-3): the **warnings ledger**
-  (`src/warnLedger.ts`, unit tested) holds the model's warnings
-  (replaced wholesale — every publish parses the model whole) and the
-  macro warnings grouped by page (a page publish replaces only its
-  page's); the failed attempt's model errors are handed over on the
+  element → `no page generated` and nothing rendered), drops the
+  page's cached rendering and re-renders it over the served index; a
+  preview that is not running is started (its first build is the whole
+  site, the way a start always is). The success record is `page
+  rendered` carrying `page:`, which is what the diagnostics'
+  page-scoping keys on (EX-3) alongside the shell's posted batch —
+  the **warnings ledger** (`src/warnLedger.ts`, unit tested) holds the
+  model's warnings (replaced wholesale — every build parses the model
+  whole, the index build's own title-macro warnings among them) and
+  the macro warnings grouped by page (a page's render and the shell's
+  posted batch replace only that page's; a page render parses
+  nothing, so the model's warnings stay the build's — EX-3's two
+  sources); the failed attempt's model errors are handed over on the
   failure record (CLI-11).
 - **The diagnostics resolve every file against the workspace**: the
   manifest's file entries are workspace-relative (PT-7) and the
