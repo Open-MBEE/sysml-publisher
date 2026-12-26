@@ -50,18 +50,22 @@ function post(msg: unknown): void {
 }
 
 // progress is a boot phase, POSTed to the harness's store as it
-// happens (M2, PLAN.md): the spike's window into the boot from
-// outside — a boot that hangs or fails is answered by its last phase,
-// the test's and the plan's.
+// happens (M2, PLAN.md) — and posted to the page, whose message
+// channel is the boot's other window: a POST that vanishes is the
+// phase's silence, and the message is its voice.
 async function progress(phase: string, extra: Record<string, unknown> = {}): Promise<void> {
+  post({ type: "boot-phase", phase, bootMs: Math.round(performance.now()), ...extra });
   try {
-    await fetch(`/client-render/${encodeURIComponent("_boot")}`, {
+    const r = await fetch(`/client-render/${encodeURIComponent("_boot")}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ element: "_boot", phase, bootMs: Math.round(performance.now()), ...extra }),
     });
-  } catch {
-    // the phase record failing is no boot failure
+    if (!r.ok) {
+      post({ type: "boot-progress-failed", phase, status: r.status });
+    }
+  } catch (e) {
+    post({ type: "boot-progress-failed", phase, error: String(e) });
   }
 }
 
@@ -159,9 +163,11 @@ async function boot(): Promise<void> {
   // runs, its records the captured stdout.
   const buildStarted = performance.now();
   const built = (await vm.evalAsync("SysmlPreview.build_index(1, false)")).toString();
+  const servedHash = (await vm.evalAsync("SysmlPreview::Core::STATE[:hash]")).toString();
   const buildRecords = stdoutLines.splice(0, stdoutLines.length);
   await progress("index-built", {
     answer: built,
+    servedHash,
     durationMs: Math.round(performance.now() - buildStarted),
     records: buildRecords,
   });
