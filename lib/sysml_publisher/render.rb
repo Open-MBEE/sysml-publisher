@@ -46,20 +46,28 @@ module SysmlPublisher
 
     # PageResult is a page's rendering, the answer one page's rendering
     # gives: the element the page is of (by id and qualified name), its
-    # title, and its converted representations — own, then the
-    # inherited ones (PG-7). This is the shape the dynamic preview's
-    # page endpoint answers and the B2 contract carries (PLAN.md);
-    # as_json is that contract's JSON, whose fields grow additively
-    # (the page's warnings join when the renderer reports them per
-    # page). The static site's Layout reads the same fields.
-    PageResult = Data.define(:element, :qualified_name, :title, :own, :inherited) do
+    # title, its converted representations — own, then the inherited
+    # ones (PG-7) —, the warnings the page's render carried, and
+    # whether the page shows a figure the browser draws (MC-25). This
+    # is the shape the dynamic preview's page endpoint answers and the
+    # B2 contract carries (PLAN.md); as_json is that contract's JSON,
+    # whose fields grow additively. The static site's Layout reads the
+    # same fields, and a whole-tree render's warnings are the Result's
+    # (the per-page ones are the render-page answer's).
+    PageResult = Data.define(:element, :qualified_name, :title, :own,
+                             :inherited, :warnings, :needs_mermaid) do
       def as_json
         {
           "element" => element,
           "qualifiedName" => qualified_name,
           "title" => { "html" => title.html, "text" => title.text },
           "own" => own,
-          "inherited" => inherited
+          "inherited" => inherited,
+          "warnings" => warnings.map do |w|
+            { "page" => w.page, "macro" => w.macro, "message" => w.message,
+              "location" => w.location }
+          end,
+          "needsMermaid" => needs_mermaid
         }
       end
     end
@@ -160,103 +168,53 @@ module SysmlPublisher
       end
     end
 
-    # tree converts the representations of every page of t, on every page
-    # that shows them, since macros may render them differently per page
-    # (MC-3), then titles the pages. A macro that fails leaves a
-    # placeholder on its page and a warning, and rendering goes on
-    # (MC-19); only a rendering bug raises.
-    def self.tree(t, options)
-      logger = options.logger
-      pages = options.pages || t
-      res = Result.new(t)
-      sources = Sources.new(t.model.files)
-      r = PageRenderer.new(t, pages, logger, sources)
+    # Context is what one rendering shares: the index (every page's
+    # title and the representation that gave it), the Sources the
+    # locations and the warning locations read, the per-page renderer,
+    # and the warning sink the macros' warnings route to. A whole-tree
+    # render builds one and renders every page with it; the dynamic
+    # preview builds one and renders pages on demand (PLAN.md). The
+    # sink is the render's own — the context's is the index build's —
+    # and emit routes to it.
+    class Context
+      attr_reader :sources, :renderer, :logger
+      attr_accessor :sink, :index, :assigned
 
-      # One warning per page and macro (MC-7): a macro written twice on a
-      # page, or shown there by two representations, warns once; every
-      # page that shows it warns on its own. Macros warn while a
-      # representation is converted, so the warning is placed in that one
-      # (MC-19).
-      seen = {}
-      warn = lambda do |w|
-        key = [w.page, w.macro]
-        next if seen[key]
-
-        seen[key] = true
-        if r.current && w.location.empty?
-          w = w.with(location: r.sources.locate(r.current, w.macro))
-        end
-        res.warnings << w
+      def initialize(sources, renderer, logger)
+        @sources = sources
+        @renderer = renderer
+        @logger = logger
       end
 
-      reg = Asciidoctor::Extensions.create
-      registry = Macros.register(reg, model: t.model, pages:, warn:)
-      # The user's macros file (CLI-10): evaluated with the registry as
-      # its context, after the built-ins and before the views (MC-35).
-      Array(options.macros).each { |path| Macros.load_file(path, registry) }
-      # The host's view renderer renders the views sysml-view shows
-      # (MC-21); nil leaves every sysml-view a failure.
-      registry.set_views(options.views) if options.views
-      r.registry = reg
-      # Asciidoctor's own messages go to the rendering's logger as they
-      # happen (CLI-6); the gem keeps one global logger behind
-      # LoggerManager, so the caller's is put back when the render ends,
-      # however it ends — an embedding host or a test keeps its own.
-      previous_logger = Asciidoctor::LoggerManager.logger
-      begin
-        Asciidoctor::LoggerManager.logger = AsciidocLog.new(r, logger) if logger
-
-        # The index first: every page's title and the representation
-        # that gave it, and the pages' model locations (PT-7). The
-        # header-only parse never parses a body, so the body's macros
-        # never run for it; the titles come from it (PG-8), and the
-        # title source decides which later representations show theirs
-        # (PG-10). A single-page run (CLI-13) converts only its page's
-        # bodies: the other pages' titles exist in the index all the
-        # same, and their locations are the index's.
-        index = Index.build(t, reg, sources, context: r)
-        res.locations.replace(index.locations)
-
-        bodies = {}
-        t.pages.each do |n|
-          next if options.page && !n.equal?(options.page)
-
-          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-          bodies[n] = r.body(n, index.title_sources[n])
-          next unless logger
-
-          logger.debug("page converted", element: n.qualified_name,
-                       representations: n.own.length + n.inherited.length,
-                       duration: PageRenderer.duration(started))
-        end
-        if options.page
-          # The one page's title, from the index (PG-8): no sibling
-          # group stands around it, so nothing to dedup against (PG-9).
-          b = bodies[options.page]
-          title = index.titles[options.page] || Title.plain("untitled-1")
-          res.pages[options.page] = PageResult.new(element: options.page.id,
-                                                   qualified_name: options.page.qualified_name,
-                                                   title:, own: b ? b.own : [],
-                                                   inherited: b ? b.inherited : [])
-        else
-          assign_titles(t.root, index, bodies, res.pages)
-        end
-        res
-      ensure
-        Asciidoctor::LoggerManager.logger = previous_logger
+      def emit(warning)
+        @sink&.call(warning)
       end
     end
 
-    # assign_titles makes the pages of the children of parent, then of
-    # their children. A page takes the index's title for it, or
-    # untitled-N when its representations have none (PG-8); an empty
-    # ancestor page takes its element's name (PG-6). A title a sibling
-    # already has gets a -N suffix (PG-9).
-    def self.assign_titles(parent, index, bodies, pages)
+    # assigned_titles applies the sibling-group rules to the index's
+    # titles, once for the whole tree: a documented page takes the
+    # index's title for it, or untitled-N numbered among its siblings
+    # (PG-8); an empty ancestor page takes its element's name (PG-6); a
+    # title a sibling already has gets a -N suffix (PG-9). The whole
+    # tree is built before any page renders, so the sidebar's titles
+    # and every page's — the static site's and the dynamic preview's
+    # on-demand ones — agree. (A static single-page run is the
+    # exception by its own rule, CLI-13: no sibling group stands
+    # around it, which is why its sidebar shows the elements' names,
+    # SB-12.)
+    def self.assigned_titles(t, index)
+      titles = {}
+      walk_titles(t.root, index, titles)
+      titles
+    end
+
+    # walk_titles assigns the children of parent, then their children's:
+    # the untitled numbering and the taken titles are the sibling
+    # group's own, reset at each level.
+    def self.walk_titles(parent, index, titles)
       untitled = 0
       taken = {}
       parent.children.each do |c|
-        b = bodies[c]
         title =
           if !c.documented?
             Title.plain(c.name)
@@ -272,22 +230,172 @@ module SysmlPublisher
           title = title.suffixed(i)
         end
         taken[title.text] = true
-        pages[c] = PageResult.new(element: c.id, qualified_name: c.qualified_name,
-                                  title:, own: b ? b.own : [], inherited: b ? b.inherited : [])
-        assign_titles(c, index, bodies, pages)
+        titles[c] = title
+        walk_titles(c, index, titles)
+      end
+    end
+    private_class_method :assigned_titles, :walk_titles
+
+    # context is what a rendering shares, built once: the registry the
+    # macros and the plugins are on (MC-4, MC-35), the index (PG-8,
+    # PT-7 — its title macros run now, so the plugins must be on the
+    # registry first), the assigned titles (PG-8, PG-9 over the whole
+    # tree), the shared Sources, the renderer. The index build's
+    # warnings go to into — the render's aggregate; page (below) swaps
+    # the sink per page render. Asciidoctor's own messages during the
+    # index build go to the logger as they would during a conversion
+    # (CLI-6).
+    def self.context(t, options, into)
+      logger = options.logger
+      pages = options.pages || t
+      sources = Sources.new(t.model.files)
+      renderer = PageRenderer.new(t.by_id, logger, sources)
+      ctx = Context.new(sources, renderer, logger)
+      ctx.sink = sink(ctx, into)
+
+      reg = Asciidoctor::Extensions.create
+      registry = Macros.register(reg, model: t.model, pages:, warn: ->(w) { ctx.emit(w) })
+      # The user's macros file (CLI-10): evaluated with the registry as
+      # its context, after the built-ins and before the views (MC-35).
+      Array(options.macros).each { |path| Macros.load_file(path, registry) }
+      # The host's view renderer renders the views sysml-view shows
+      # (MC-21); nil leaves every sysml-view a failure.
+      registry.set_views(options.views) if options.views
+      renderer.registry = reg
+      ctx.index = with_log(renderer, logger) { Index.build(t, reg, sources, context: renderer) }
+      ctx.assigned = assigned_titles(t, ctx.index)
+      ctx
+    end
+
+    # page_result builds a page's PageResult: the node's identity, the
+    # title, the bodies and the warnings it carries, and whether any
+    # body shows a figure the browser draws (MC-25 — the marker is the
+    # pre the sysml-fig macro writes, which no other part of a body is).
+    def self.page_result(node, title, own, inherited, warnings)
+      bodies = own + inherited
+      PageResult.new(element: node.id, qualified_name: node.qualified_name,
+                     title:, own:, inherited:, warnings:,
+                     needs_mermaid: bodies.any? { |b| b.include?('<pre class="mermaid">') })
+    end
+
+    # warnings_of is the page's own warnings, the aggregate's for its
+    # page: the dedup keys by the page's qualified name (MC-7), so the
+    # filter is exact, and a whole-tree render's PageResult carries the
+    # page's own share of the Result's warnings.
+    def self.warnings_of(aggregate, node)
+      aggregate.select { |w| w.page == node.qualified_name }
+    end
+
+    # tree converts the representations of every page of t, on every page
+    # that shows them, since macros may render them differently per page
+    # (MC-3), then titles the pages. A macro that fails leaves a
+    # placeholder on its page and a warning, and rendering goes on
+    # (MC-19); only a rendering bug raises.
+    def self.tree(t, options)
+      res = Result.new(t)
+      ctx = context(t, options, res.warnings)
+      res.locations.replace(ctx.index.locations)
+      with_log(ctx.renderer, options.logger) do
+        bodies = {}
+        t.pages.each do |n|
+          next if options.page && !n.equal?(options.page)
+
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          bodies[n] = ctx.renderer.body(n, ctx.index.title_sources[n])
+          next unless options.logger
+
+          options.logger.debug("page converted", element: n.qualified_name,
+                               representations: n.own.length + n.inherited.length,
+                               duration: PageRenderer.duration(started))
+        end
+        if options.page
+          # The one page's title, from the index (PG-8): no sibling
+          # group stands around it, so nothing to dedup against (PG-9) —
+          # the static single-page run's own rule (CLI-13), whose
+          # sidebar shows the elements' names for it (SB-12). The
+          # dynamic preview's page render is not this run: its tree is
+          # whole, and its title is the assigned one (page, below).
+          b = bodies[options.page]
+          title = ctx.index.titles[options.page] || Title.plain("untitled-1")
+          res.pages[options.page] = page_result(options.page, title,
+                                                b ? b.own : [], b ? b.inherited : [],
+                                                warnings_of(res.warnings, options.page))
+        else
+          # The assigned titles (PG-8, PG-9 over the whole tree) become
+          # the pages', in tree order.
+          t.pages.each do |n|
+            b = bodies[n]
+            res.pages[n] = page_result(n, ctx.assigned[n],
+                                       b ? b.own : [], b ? b.inherited : [],
+                                       warnings_of(res.warnings, n))
+          end
+        end
+      end
+      res
+    end
+
+    # page is one page's rendering on the context, the dynamic
+    # preview's on-demand answer (PLAN.md): the PageResult with the
+    # page's own warnings — deduped per render (MC-7), located at the
+    # representation being converted (MC-19). The title is the assigned
+    # one, so the page agrees with the sidebar the whole tree's titles
+    # built. The context's index, registry and sources serve it; the
+    # sink is this render's own, so a page rendered again starts its
+    # warnings fresh.
+    def self.page(ctx, node)
+      warnings = []
+      ctx.sink = sink(ctx, warnings)
+      with_log(ctx.renderer, ctx.logger) do
+        b = ctx.renderer.body(node, ctx.index.title_sources[node])
+        page_result(node, ctx.assigned[node], b.own, b.inherited, warnings)
       end
     end
 
-    # Renderer converts one page tree's bodies, one page at a time: the
+    # sink is the warning sink of a render: one warning per page and
+    # macro (MC-7), an unlocated warning placed in the representation
+    # being converted (MC-19), every warning into the render's own
+    # list.
+    def self.sink(ctx, into)
+      seen = {}
+      lambda do |w|
+        key = [w.page, w.macro]
+        next if seen[key]
+
+        seen[key] = true
+        if ctx.renderer.current && w.location.empty?
+          w = w.with(location: ctx.sources.locate(ctx.renderer.current, w.macro))
+        end
+        into << w
+      end
+    end
+
+    # with_log routes Asciidoctor's own messages to the rendering's
+    # logger while the block runs (CLI-6); the gem keeps one global
+    # logger behind LoggerManager, so the caller's is put back after,
+    # however the block ends.
+    def self.with_log(renderer, logger)
+      previous = Asciidoctor::LoggerManager.logger
+      Asciidoctor::LoggerManager.logger = AsciidocLog.new(renderer, logger) if logger
+      yield
+    ensure
+      Asciidoctor::LoggerManager.logger = previous
+    end
+    private_class_method :sink, :with_log
+
+    # PageRenderer converts one page tree's bodies, one page at a time: the
     # titles come from the index, so a body converts knowing only
     # whether an earlier representation gave the page its title (PG-10).
     class PageRenderer
       attr_reader :sources
       attr_accessor :registry, :current, :current_page
 
-      def initialize(t, pages, logger, sources)
-        @t = t
-        @pages = pages
+      # by_id is the tree's pages by element id, for an error message's
+      # owner; sources are the model files' lines the warning locations
+      # read (MC-19). Nothing else of the tree or the pages: the
+      # renderer serves a whole-tree render and the dynamic preview's
+      # on-demand page renders alike (PLAN.md).
+      def initialize(by_id, logger, sources)
+        @by_id = by_id
         @logger = logger
         @sources = sources
         @current = nil    # the representation being converted
@@ -340,7 +448,7 @@ module SysmlPublisher
         @current_page = nil
         out
       rescue StandardError => e
-        owner = @t.by_id[rep.owner] || Struct.new(:qualified_name).new(rep.owner)
+        owner = @by_id[rep.owner] || Struct.new(:qualified_name).new(rep.owner)
         raise Error, "converting the representation of #{owner.qualified_name} on the page of #{n.qualified_name}: #{e.message}"
       end
 
