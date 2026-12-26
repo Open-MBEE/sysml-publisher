@@ -27,6 +27,24 @@ module SysmlPublisher
       [t, Render::Index.build(t, reg, Render::Sources.new(m.files))]
     end
 
+    # PT-7: the locations read from provided contents — the browser
+    # renderer's (B2, PLAN.md) — locate exactly as the disk's do: the
+    # titles fixture's pages, the same values the file-backed Sources
+    # answers.
+    def test_the_locations_read_from_provided_contents
+      m = load_fixture("titles")
+      t = Tree.build(model: m)
+      contents = m.files.to_h { |f| [f, File.read(f)] }
+      reg = Asciidoctor::Extensions.create
+      Macros.register(reg, model: m, pages: t, warn: nil)
+      index = Render::Index.build(t, reg, Render::Sources.new(contents))
+      file = File.join(FIXTURES, "titles", "titles.sysml")
+      pages = by_dir(t)
+      assert_equal [file, 5], index.locations.fetch(pages.fetch("T/titled"))
+      assert_equal [file, 5], index.locations.fetch(pages.fetch("T/u"))
+      refute index.locations.key?(pages.fetch("T")), "the empty ancestor page"
+    end
+
     def by_dir(t)
       t.pages.group_by(&:dir).transform_values(&:first)
     end

@@ -47,7 +47,20 @@ describe("the preview server's routes", () => {
     warnings: (body) => {
       posted.push(body);
     },
+    engine: () => ({ modelFiles: ["model/p.sysml"], pluginFiles: [] }),
+    apiAddress: () => "127.0.0.1:1",
+    rendererAddress: () => "127.0.0.1:2",
+    clientRender: (doc) => {
+      stored.push(doc);
+      const d = doc as { page?: { qualifiedName?: string } };
+      if (d.page?.qualifiedName) {
+        storedJson[d.page.qualifiedName] = JSON.stringify(doc);
+      }
+    },
+    clientRendered: (qn) => storedJson[qn],
   };
+  const stored: unknown[] = [];
+  const storedJson: Record<string, string> = {};
 
   before(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "serve-test-"));
@@ -107,5 +120,41 @@ describe("the preview server's routes", () => {
     assert.strictEqual(r.status, 204);
     assert.deepEqual(posted, [body]);
     assert.strictEqual((await request(port, "/warnings")).status, 405);
+  });
+
+  it("the worker's manifest answers when the client renderer is on (M2)", async () => {
+    const r = await request(port, "/engine/manifest.json");
+    assert.strictEqual(r.status, 200);
+    assert.deepEqual(JSON.parse(r.text), { modelFiles: ["model/p.sysml"], pluginFiles: [] });
+  });
+
+  it("the engine's mounted files are served no-cache, traversal refused (M2)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mount-test-"));
+    try {
+      fs.writeFileSync(path.join(dir, "lib.rb"), "puts 1");
+      fs.mkdirSync(path.join(dir, "nested"));
+      fs.writeFileSync(path.join(dir, "nested", "g.rb"), "puts 2");
+      const m = await startServer(dir, 0, bridge, [{ prefix: "/engine/", root: dir }]);
+      const p = new URL(m.url).port;
+      const lib = await request(p, "/engine/lib.rb");
+      assert.strictEqual(lib.text, "puts 1");
+      const nested = await request(p, "/engine/nested/g.rb");
+      assert.strictEqual(nested.text, "puts 2");
+      assert.strictEqual((await request(p, "/engine/../serve.test.ts")).status, 404);
+      assert.strictEqual((await request(p, "/engine/missing.rb")).status, 404);
+      await m.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("the worker's render is stored and answered by name (M2)", async () => {
+    const doc = { status: "ok", page: { qualifiedName: "M::a", own: [], inherited: [] } };
+    const post = await request(port, "/client-render/M%3A%3Aa", "POST", JSON.stringify(doc));
+    assert.strictEqual(post.status, 204);
+    const got = await request(port, "/client-render/M%3A%3Aa");
+    assert.strictEqual(got.status, 200);
+    assert.deepEqual(JSON.parse(got.text), doc);
+    assert.strictEqual((await request(port, "/client-render/M%3A%3Aother")).status, 404);
   });
 });

@@ -529,10 +529,25 @@ module SysmlPublisher
     # indentation, so lines are compared without the whitespace around
     # them.
     class Sources
+      # files is the model files' paths, whose lines the locations read
+      # from disk lazily — or, when a Hash is given, their contents by
+      # path, already read: the browser renderer's (B2, PLAN.md) — the
+      # worker fetches the model files from the served workspace, there
+      # is no filesystem to read them from. Hash values are split into
+      # lines here.
       def initialize(files)
         @files = files
         @lines = {}   # a file's lines, trimmed; nil when unreadable
         @start = {}   # by representation id
+        return unless files.is_a?(Hash)
+
+        files.each do |path, content|
+          @lines[path] = begin
+            content.split("\n", -1).map(&:strip)
+          rescue StandardError
+            []
+          end
+        end
       end
 
       # locate is where the macro written as macro is in rep, file:line:
@@ -594,7 +609,7 @@ module SysmlPublisher
         want = body_lines(body)
         return { file: "", line: 0 } if want.empty?
 
-        @files.each do |f|
+        @files.each do |f, _content|
           lines = @lines[f]
           if lines.nil?
             lines = begin

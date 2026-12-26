@@ -78,6 +78,12 @@ export class PipelineManager implements vscode.Disposable {
   private failedPublishes = 0;
   private readonly modelDirDefault: string;
   private readonly macrosDirDefault: string;
+  // The client renderer (M2's spike, PLAN.md): "server" — the pages
+  // answer from the page endpoint, the default; "browser" — the
+  // worker boots the engine in the webview and renders there, its
+  // answers stored for the parity harness. A settings change is a
+  // restart, so the field is the start's.
+  private clientRenderer: "server" | "browser" = "server";
 
   constructor(
     // The extension's folder: the ruby assets (the wasm module, the
@@ -170,6 +176,7 @@ export class PipelineManager implements vscode.Disposable {
     }
     const modelDir = cfg.get<string>("modelDir") ?? this.modelDirDefault;
     const macrosDir = cfg.get<string>("macrosDir") ?? this.macrosDirDefault;
+    this.clientRenderer = cfg.get<"server" | "browser">("clientRenderer") ?? "server";
     const siteConfig = siteConfigFor(workspace);
     const siteDir = path.join(workspace.uri.fsPath, siteConfig.dir);
 
@@ -204,7 +211,21 @@ export class PipelineManager implements vscode.Disposable {
       server = await startServer(siteDir, port, {
         page: (qn, v) => this.pageJson(qn, v),
         warnings: (body) => this.postedWarnings(body),
-      });
+        engine: () => this.engineManifest(workspace, modelDir, macrosDir),
+        apiAddress: () => this.api || undefined,
+        rendererAddress: () => this.bridge?.address,
+        clientRender: (doc) => this.storeClientRender(doc),
+        clientRendered: (qn) => this.clientRendered(qn),
+      }, [
+        // The client renderer's engine (M2, PLAN.md): the wasm module,
+        // the bundled Ruby, the worker's bundle — read-only, no cache.
+        { prefix: "/engine/", root: path.join(this.extensionPath, "ruby") },
+        // The workspace's model and plugin files, at their
+        // workspace-relative paths — what the worker seeds its
+        // filesystem with. Localhost and read-only, the site's own
+        // trust.
+        { prefix: "/engine/workspace/", root: workspace.uri.fsPath },
+      ]);
       // The server's start joins the stream (EX-8, DEBUG): the start's
       // steps are measured where they happen.
       this.emit("debug", "server started", { duration: `${Date.now() - serverStarted}ms` });
@@ -586,6 +607,49 @@ export class PipelineManager implements vscode.Disposable {
     }
   }
 
+  // engineManifest is the worker's manifest (M2, PLAN.md): the model
+  // files' and the plugins' workspace-relative paths, the same walks
+  // the watcher snapshots — the client renderer enabled is what makes
+  // it exist.
+  private engineManifest(
+    workspace: vscode.WorkspaceFolder,
+    modelDir: string,
+    macrosDir: string,
+  ): { modelFiles: string[]; pluginFiles: string[] } | undefined {
+    if (this.clientRenderer !== "browser") {
+      return undefined;
+    }
+    return {
+      modelFiles: [...this.snapshotModel(workspace, modelDir).keys()],
+      pluginFiles: [...this.pluginPaths(workspace, macrosDir)],
+    };
+  }
+
+  // storeClientRender keeps the worker's own render of a page — the
+  // parity harness's input (M2) — the latest per page, and
+  // clientRendered hands it back. The client's records are NOT the
+  // manager's stream's: a client render is not a site event, and
+  // feeding it here would reload the panel the worker rides in — the
+  // boot loop. The store is the spike's surface, the parity test's
+  // input; the records vocabulary's client side is M3's.
+  private readonly clientRenders = new Map<string, string>();
+
+  private storeClientRender(doc: unknown): void {
+    const d = doc as { status?: unknown; page?: { qualifiedName?: unknown; element?: unknown } };
+    if (d.status !== "ok") {
+      return;
+    }
+    const qn = typeof d.page?.qualifiedName === "string" ? d.page.qualifiedName :
+      typeof d.page?.element === "string" ? d.page.element : undefined;
+    if (qn) {
+      this.clientRenders.set(qn, JSON.stringify(d));
+    }
+  }
+
+  private clientRendered(qn: string): string | undefined {
+    return this.clientRenders.get(qn);
+  }
+
   // snapshotModel is the model files' mtime+size by relative path, the
   // walk ModelFolder reads (CLI-2: sorted, hidden skipped) — the same
   // rule the command line's watcher polls by.
@@ -624,8 +688,24 @@ export class PipelineManager implements vscode.Disposable {
   // under the plugins directory, keyed like the model's files, so a
   // plugin change republishes the way a model change does.
   private snapshotPlugins(workspace: vscode.WorkspaceFolder, macrosDir: string, into: Map<string, number>): void {
+    for (const p of this.pluginPaths(workspace, macrosDir)) {
+      try {
+        const st = fs.statSync(path.join(workspace.uri.fsPath, p));
+        into.set(p, st.mtimeMs * 4096 + st.size);
+      } catch {
+        // vanished between walk and stat: next tick sees it
+      }
+    }
+  }
+
+  // pluginPaths is the plugins' workspace-relative paths (EX-7): every
+  // .rb under the macrosDir, hidden files and folders skipped — the
+  // walk the snapshot stamps, and what the worker's manifest names
+  // (M2, PLAN.md).
+  private pluginPaths(workspace: vscode.WorkspaceFolder, macrosDir: string): Set<string> {
+    const out = new Set<string>();
     if (!macrosDir || macrosDir === ".") {
-      return;
+      return out;
     }
     const root = path.join(workspace.uri.fsPath, macrosDir);
     const walk = (dir: string): void => {
@@ -643,16 +723,12 @@ export class PipelineManager implements vscode.Disposable {
         if (e.isDirectory()) {
           walk(p);
         } else if (p.toLowerCase().endsWith(".rb")) {
-          try {
-            const st = fs.statSync(p);
-            into.set(path.relative(workspace.uri.fsPath, p), st.mtimeMs * 4096 + st.size);
-          } catch {
-            // vanished between walk and stat: next tick sees it
-          }
+          out.add(path.relative(workspace.uri.fsPath, p));
         }
       }
     };
     walk(root);
+    return out;
   }
 
   private lastSnapshot?: Map<string, number>;

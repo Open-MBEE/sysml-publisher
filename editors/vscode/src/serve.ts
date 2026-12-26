@@ -30,7 +30,11 @@ export interface Served {
 // the page endpoint's answers and the shell's posted warnings. The
 // bridge is late-bound — the server starts before the engine boots, so
 // its methods read the manager's current runtime — and a page asked
-// while no index serves answers undefined (the endpoint 404s).
+// while no index serves answers undefined (the endpoint 404s). The
+// client renderer's spike (M2, PLAN.md) rides the same object: the
+// engine's manifest (the model and plugin files the worker seeds its
+// filesystem with), the addresses the same-origin proxies forward to,
+// and the client's own renders, stored for the parity harness.
 export interface PreviewBridge {
   // page answers the driver's own JSON document for the qualified name
   // ("ok" with the page, "stale", "noPage", "failed"), or undefined
@@ -40,6 +44,20 @@ export interface PreviewBridge {
   // warnings takes the body the shell posted (one page's macro
   // warnings, JSON) — the diagnostics' route for them (EX-3).
   warnings(body: string): void;
+  // engine answers the worker's manifest — the model files' and the
+  // plugins' workspace-relative paths — or undefined when the client
+  // renderer is not enabled.
+  engine(): { modelFiles: string[]; pluginFiles: string[] } | undefined;
+  // addresses are the proxies' targets: the SysML service's (the
+  // worker's Connect calls ride /api/**) and the renderer bridge's
+  // (dot and drawio ride /bridge/**), both plain http on localhost.
+  apiAddress(): string | undefined;
+  rendererAddress(): string | undefined;
+  // clientRender stores the worker's own render of a page — the parity
+  // harness's input (M2) — and clientRendered hands the stored one
+  // back by qualified name.
+  clientRender(doc: unknown): void;
+  clientRendered(qn: string): string | undefined;
 }
 
 // startServer serves siteDir on port; it answers once the server
@@ -50,13 +68,24 @@ export interface PreviewBridge {
 // asking shell's hash is not the served one), POST /warnings the
 // shell's posted warnings, and every path that is neither a file on
 // disk nor a route is the shell — the pages are never written, the
-// shell is what a page path serves, deep links included.
-export function startServer(siteDir: string, port: number, bridge?: PreviewBridge): Promise<Served> {
+// shell is what a page path serves, deep links included. The client
+// renderer's (M2, PLAN.md): the engine's files mounted read-only at
+// their prefixes (the wasm module, the bundled Ruby, the workspace's
+// model and plugin files), the worker's manifest, the SysML service
+// and the renderer bridge reached same-origin at /api/** and
+// /bridge/**, and the worker's own renders stored for the parity
+// harness.
+export function startServer(
+  siteDir: string,
+  port: number,
+  bridge?: PreviewBridge,
+  mounts: Array<{ prefix: string; root: string }> = [],
+): Promise<Served> {
   const root = path.resolve(siteDir);
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       try {
-        answer(req, res, root, bridge);
+        void answer(req, res, root, bridge, mounts);
       } catch {
         res.writeHead(500).end();
       }
@@ -79,10 +108,23 @@ async function answer(
   res: http.ServerResponse,
   root: string,
   bridge?: PreviewBridge,
+  mounts: Array<{ prefix: string; root: string }> = [],
 ): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
-  if (bridge && url.pathname.startsWith(PageRoute)) {
-    await answerPage(req, res, url, bridge);
+  if (bridge && url.pathname === "/engine/manifest.json") {
+    answerEngineManifest(res, bridge);
+    return;
+  }
+  if (bridge && url.pathname.startsWith("/client-render/")) {
+    answerClientRender(req, res, url, bridge);
+    return;
+  }
+  if (bridge && url.pathname.startsWith("/api/")) {
+    await proxy(req, res, bridge.apiAddress());
+    return;
+  }
+  if (bridge && url.pathname.startsWith("/bridge/")) {
+    await proxy(req, res, bridge.rendererAddress());
     return;
   }
   if (bridge && url.pathname === "/warnings") {
@@ -102,6 +144,23 @@ async function answer(
         res.writeHead(400).end();
       }
     });
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405).end();
+    return;
+  }
+  // The engine's mounted files: the worker's wasm module, its bundled
+  // Ruby, the workspace's model and plugin files — read-only, no
+  // caching (PLAN.md).
+  for (const m of mounts) {
+    if (url.pathname.startsWith(m.prefix)) {
+      serveMounted(req, res, url, m);
+      return;
+    }
+  }
+  if (bridge && url.pathname.startsWith(PageRoute)) {
+    await answerPage(req, res, url, bridge);
     return;
   }
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -188,4 +247,130 @@ async function answerPage(
   }
   res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
   res.end(doc);
+}
+
+// answerEngineManifest is the worker's manifest (M2, PLAN.md): the
+// model files' and the plugins' workspace-relative paths, the worker
+// seeds its filesystem from.
+function answerEngineManifest(res: http.ServerResponse, bridge: PreviewBridge): void {
+  const doc = bridge.engine();
+  if (!doc) {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+  res.end(JSON.stringify(doc));
+}
+
+// answerClientRender is the parity harness's route (M2, PLAN.md): the
+// worker POSTs its own render of a page — the boot's and render's
+// records with it, one document — and asks it back by qualified name,
+// the test's comparison against the page endpoint's.
+function answerClientRender(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: URL,
+  bridge: PreviewBridge,
+): void {
+  if (req.method === "POST") {
+    let body = "";
+    req.on("data", (c: Buffer) => {
+      body += c.toString();
+    });
+    req.on("end", () => {
+      try {
+        bridge.clientRender(JSON.parse(body));
+        res.writeHead(204).end();
+      } catch {
+        res.writeHead(400).end();
+      }
+    });
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405).end();
+    return;
+  }
+  const qn = decodeURIComponent(url.pathname.slice("/client-render/".length));
+  const doc = bridge.clientRendered(qn);
+  if (doc === undefined) {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("not found");
+    return;
+  }
+  res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+  res.end(doc);
+}
+
+// proxy forwards the request to the service or the renderer bridge at
+// the address — the worker's Connect calls and program renders ride
+// the preview's own origin (M2, PLAN.md: the same-origin proxy that
+// replaces CORS and keeps the service's address private). Plain http,
+// not the host's fetch (the refused-connection lesson).
+async function proxy(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  address: string | undefined,
+): Promise<void> {
+  if (!address || req.method !== "POST") {
+    res.writeHead(address ? 405 : 404).end();
+    return;
+  }
+  const chunks: Buffer[] = [];
+  req.on("data", (c: Buffer) => chunks.push(c));
+  req.on("end", () => {
+    const body = Buffer.concat(chunks);
+    const up = http.request(
+      {
+        host: address.split(":")[0],
+        port: Number(address.split(":")[1]),
+        path: req.url,
+        method: "POST",
+        headers: {
+          "content-type": req.headers["content-type"] ?? "application/json",
+          "content-length": body.length,
+        },
+      },
+      (upRes) => {
+        res.writeHead(upRes.statusCode ?? 502, {
+          "content-type": upRes.headers["content-type"] ?? "application/json",
+          "cache-control": "no-cache",
+        });
+        upRes.pipe(res);
+      },
+    );
+    up.once("error", () => {
+      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+      res.end("the proxied endpoint answers nothing");
+    });
+    up.end(body);
+  });
+}
+
+// serveMounted answers a mounted engine file: resolved under the
+// mount's root, traversal refused, no caching (M2, PLAN.md).
+function serveMounted(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  url: URL,
+  m: { prefix: string; root: string },
+): void {
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    res.writeHead(405).end();
+    return;
+  }
+  let rel = decodeURIComponent(url.pathname.slice(m.prefix.length));
+  const file = path.join(m.root, rel);
+  if (!path.resolve(file).startsWith(path.resolve(m.root) + path.sep) ||
+      !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("not found");
+    return;
+  }
+  res.writeHead(200, { "content-type": Mime[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  fs.createReadStream(file).pipe(res);
 }
