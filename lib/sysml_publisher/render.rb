@@ -61,6 +61,81 @@ module SysmlPublisher
       end
     end
 
+    # Index is the index of a tree: every page's title and which
+    # representation gave it (the position in own + inherited, the first
+    # one with a document title, PG-8), and the model location of each
+    # page's first representation (PT-7). The titles are extracted
+    # without converting any body: per representation a header-only
+    # parse reads the doctitle — the body's blocks are never parsed, so
+    # the body's macros never run, but the title's own inline macros do
+    # (the titles fixture's = Element: sysml-name:[] resolves to the
+    # element of the page the title is read for, the page context MC-3
+    # gives a representation), so the header-only load takes the same
+    # macro registry and the page's sysml-element attribute the full
+    # conversion would take. This is what the dynamic preview builds at
+    # its start, and what the renderer reads its titles from.
+    class Index
+      attr_reader :titles, :title_sources, :locations, :sources
+
+      # build computes the index of the tree t with the macro registry
+      # registry. The Sources it made for the locations are handed on,
+      # so the index and the page renderer share one.
+      def self.build(t, registry)
+        index = new(t, registry)
+        index.compute
+        index
+      end
+
+      def initialize(t, registry)
+        @t = t
+        @registry = registry
+        @sources = Sources.new(t.model.files)
+        @titles = {}        # node => Title; absent when no representation has one
+        @title_sources = {} # node => the title-giving representation's position
+        @locations = {}     # node => [file, line]; absent when the body was not found
+      end
+
+      def compute
+        @t.pages.each do |n|
+          reps = n.own + n.inherited
+          title = nil
+          title_source = nil
+          reps.each_with_index do |rep, i|
+            next if title
+
+            candidate = header_title(n, rep)
+            next unless candidate
+
+            title = candidate
+            title_source = i
+          end
+          @titles[n] = title if title
+          @title_sources[n] = title_source unless title_source.nil?
+          rep = reps.first
+          next unless rep
+
+          start = @sources.start_of(rep)
+          @locations[n] = [start[:file], start[:line]] unless start[:line].zero?
+        end
+      end
+
+      # header_title reads the document title rep's body opens with,
+      # parsed as the page of n shows it: the title's inline macros run
+      # on the page's element (MC-3), the body is never parsed.
+      def header_title(n, rep)
+        doc = Asciidoctor.load(rep.body, backend: "html5", header_footer: false,
+                               safe: :secure, attributes: { Macros::AttrElement => n.id },
+                               parse_header_only: true, extension_registry: @registry)
+        return unless doc.header?
+
+        html = doc.doctitle
+        text = doc.doctitle(sanitize: :plain)
+        return if text.to_s.strip.empty?
+
+        Title.new(html:, text:)
+      end
+    end
+
     # tree converts the representations of every page of t, on every page
     # that shows them, since macros may render them differently per page
     # (MC-3), then titles the pages. A macro that fails leaves a
