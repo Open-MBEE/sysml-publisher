@@ -157,6 +157,15 @@ module SysmlPublisher
     # Env is what every macro of one rendering shares: the model, the
     # host's pages, and the lookups built on the model, so a name or a
     # metadata def read by one macro is not read again by the next.
+    #
+    # Env is reopened by the macro files that own a whole-model index or
+    # a table helper, so its full surface is spread over macros/:
+    #   req_env.rb    reqs (the requirement index), id_of, assumption_text
+    #   ifaces.rb     connections_through, conns (the connection index)
+    #   specials_of.rb specials (the reverse index of specializations)
+    #   fig.rb        figure (an interface's figure tree)
+    #   value_table.rb value_table (the value table of attributes)
+    # Keep this list in step when another macro file reopens Env.
     class Env
       attr_reader :m, :pages, :names, :md
       # views is the host's view renderer (Registry#set_views); nil when

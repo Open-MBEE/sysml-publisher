@@ -3,12 +3,9 @@
 
 # The sysml-* macros: the shared machinery, the name index, the metadata
 # index, and one file per macro. Registry#register (macros/macros.rb)
-# calls each macro's Macros.register_<name> function; the files below
-# define them. Stage 5 covers name, short-name, qualified-name, doc,
-# member-list, metadata-table, value-table, value; stage 6 adds rep.
-# The remaining macros (requirements, ifaces, fig, view, catalog) arrive
-# in stages 6-7; calling one gives the macro text unchanged, as
-# Asciidoctor leaves unknown macros.
+# calls each macro's Macros.register_<name> function, which the files
+# below define; Builtin lists them all, and Registry#register calls
+# every one.
 require "sysml_publisher/macros/macros"
 require "sysml_publisher/macros/names"
 require "sysml_publisher/macros/metadata"

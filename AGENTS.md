@@ -74,7 +74,14 @@ lib/sysml_publisher/
   log.rb                    the structured logger: text and JSON formatters
   errors.rb                 Error, UsageError, DiagnosticsError
   model_folder.rb           reads the files' text, dials the Service, splits diagnostics
-  client.rb                 the RPCs the tool needs, shaped for the read layer
+  client.rb                 the RPCs the tool needs, shaped for the read layer (gRPC:
+                            the CLI's client; its answer shapes are the read layer's words)
+  connect_client.rb         the pure-Ruby Connect/JSON client (DS-5): the same reads as
+                            client.rb, answered in the same shapes; the extension's client,
+                            no native gems
+  connect_transport.rb      the HTTP transport a ConnectClient's calls ride: Net::HTTP on
+                            CRuby, ConnectWasm::Fetch where sockets cannot exist (WASM)
+  connect_wasm/fetch.rb     the WASM engine's fetch transport for the Connect client
   grpc/                     the generated protobuf/gRPC stubs (sysml_pb.rb, sysml_services_pb.rb)
   model.rb                  the read layer over the parsed model (the sysml package's role)
   tree.rb                   which elements get pages, inheritance, names, paths (PG-*, PT-*)
@@ -127,8 +134,9 @@ docs/macros.adoc            user reference for the macros
 docs/example/               generated site of the multi-file UAV model in model/, linked from README.md
 requirements.org            requirements, decisions, open questions
 PLAN.md                     the plans in progress: the VS Code extension, the WASM spikes
-editors/vscode/             the VS Code extension: the WASM engine, the preview
-                            panel, the diagnostics, its tests (§5.6, EX-1..6)
+editors/vscode/             the VS Code extension: the WASM Ruby engine and its driver
+                            (ruby/pipeline.rb, ruby/bridge.rb), the preview panel, the
+                            diagnostics, the renderer bridge, its tests (§5.6, EX-1..11)
 ```
 
 ## 4. Pipeline
@@ -137,6 +145,8 @@ editors/vscode/             the VS Code extension: the WASM engine, the preview
  model/*.sysml, *.kerml ── read as text ──▶ sysml-grpc  (DS-1)
         │  ModelFolder#load: dial + ParseSources (documents named by path;
         │                                     .kerml documents carry LanguageKerML)
+        │  the client is Client (gRPC) by default; a caller may inject
+        │  ConnectClient (DS-5) — the extension's WASM engine's client
         ▼                            the model is parsed and held by the service
         │  capabilities checked once: parse_sources, query, element_properties,
         │  render_view, render_view_form, evaluate_subject, symbol_members
@@ -173,7 +183,7 @@ Everything is in memory until `S#write`; a failing run writes nothing.
 
 ## 5. Modules
 
-### 5.1 `model_folder`, `client`, `model`
+### 5.1 `model_folder`, `client`, `connect_client`, `model`
 
 `model_folder.rb` reads the files' text, hands the model to the Service, and
 splits the diagnostics; `model.rb` reads the parsed model. `ModelFolder`'s
@@ -181,7 +191,10 @@ load method walks the folder for `*.sysml`/`*.kerml` (sorted, so runs are
 deterministic; hidden files and folders skipped, DS-2), reads them, and
 sends them to the service at `api:` as the documents of one `ParseSources`,
 each named by its path (`.kerml` documents carry `LanguageKerML`), so
-cross-file references resolve (DS-2). It checks the service's capabilities
+cross-file references resolve (DS-2). The client it dials is `Client` (gRPC)
+unless the caller injects one (`ModelFolder.new(..., client:)`), which is how
+the extension's WASM engine passes `ConnectClient` (DS-5); the CLI keeps the
+gRPC default. It checks the service's capabilities
 once before parsing (`parse_sources`, `query`, `element_properties`,
 `render_view`, `render_view_form`, `evaluate_subject`, `symbol_members` —
 a service without `render_view_form` or `evaluate_subject` would silently
@@ -214,6 +227,14 @@ macros' indexes).
   deadline.
   The generated stubs (`grpc/`) stay generic; OpenSysML's wire quirks are
   handled here (§13). Not safe for concurrent use (the property cache).
+- **connect_client.rb (DS-5)** speaks the service's Connect surface (plain
+  HTTP + JSON) and answers the same shapes as `client.rb`, so the read
+  layer cannot tell the two apart. It requires no native code, for WASM
+  Ruby; its transport is `Net::HTTP` on CRuby or `ConnectWasm::Fetch`
+  where sockets cannot exist (`connect_transport.rb`). The two clients are
+  compared answer for answer over shared fixtures in
+  `test/connect_client_test.rb` — a new client method or answer shape
+  needs a case there and in both clients.
 - **Element facts** (`model.rb`), for any element, page or not: `name`
   (derived: redefinitions borrow names), `short_name`, `qualified_name`
   (positional name `M::@2` for an unnamed element, counted in the owner's
@@ -390,12 +411,17 @@ unescaped.
   licence text is written with the site only when a page shows an icon in
   it, as `mermaid.min.js` is with a figure (MC-25).
 - `S#write` refuses to replace a non-empty folder without the
-  `.sysml-publish` marker (`check_replaceable`), then clears the folder's
-  contents and writes (CLI-4). The folder itself is kept, not removed: a
-  mount point (a site folder bind-mounted into a container) cannot be
-  unlinked, and the operator's permissions on the folder survive a run.
-  Not atomic: a crash mid-write leaves a partial site (still marked, so
-  the next run replaces it).
+  `.sysml-publish` marker (`check_replaceable`), and replaces a marked
+  folder (CLI-4). A full run stages the whole site in a sibling temp
+  folder and swaps it into place, so a failed write leaves the previous
+  site untouched; where the folder itself cannot be moved aside (a
+  mount point — a site folder bind-mounted into a container — or a
+  symlink) it falls back to clearing the folder's contents and writing
+  in place, keeping the folder inode and the operator's permissions on
+  it. A single-page run (`merge: true`, CLI-13) writes into the folder
+  without clearing it. A crash between the swap's two renames can leave
+  the old folder beside a missing site (the backup is named
+  `<dir>.sysml-publish-old-*`); the next run writes a fresh site.
 - Macro warnings arrive as `Macros::Warning{page, macro, message,
   location}` and are kept once per (page, macro) in `Result#warnings`
   (MC-7); `S#warnings` are their lines,
@@ -416,6 +442,8 @@ unescaped.
   into the model's file:line; Asciidoctor counts the body's leading blank
   lines, which OpenSysML keeps). An inherited representation's message is
   logged on each page that shows it. They are not `Result#warnings`.
+  The caller's `LoggerManager.logger` is put back when the render ends,
+  however it ends (an embedding host keeps its own).
 - **Source locations** (`Sources` in `render.rb`, MC-19): the model gives
   no source positions (§13, 15), so the renderer fills `Warning#location`
   itself. Macros warn while a representation is converted; `Sources` finds
@@ -955,9 +983,11 @@ Known gaps (carried from the Go suite's review, November 2026, unless
 since closed):
 
 1. **Untested behaviour**: the between-pages cancellation check in
-   `Render.tree`; `S#write` into an existing empty folder or onto a file;
-   the refused replacement at CLI level; cycle safety of inheritance;
-   `-h` and the usage-error text; the examples in `docs/macros.adoc`.
+   `Render.tree`; cycle safety of inheritance; the examples in
+   `docs/macros.adoc`. (Closed since: the refused replacement at CLI
+   level, `-h`/usage text, and the `S#write` edges — existing empty
+   folder, a file, a symlink, permissions, a failed write — are tested
+   in `site_test`/`cli_test`.)
 2. **`tree` is pure but tested mostly through the service.** Hand-built
    models (a fake behind `props`/`query`) would cover missing owners and
    single- vs multi-valued refs in microseconds.
@@ -969,7 +999,8 @@ since closed):
 ## 9. Dependencies and their quirks
 
 **OpenSysML** (`client.rb` over the generated `grpc/` stubs, dialing
-sysml-grpc):
+sysml-grpc; `connect_client.rb` over the same service's Connect surface,
+plain HTTP + JSON, DS-5):
 
 - The tool pins OpenSysML behaviour to a verified build — the nightly of
   2026-12-15 (`d46482e3e4`) since then; earlier, `v0.13.0` — but has no
@@ -1140,7 +1171,10 @@ not a unit.
 6. **Value formatting heuristics** (`format_unit` strips package prefixes
    and quotes; rationals become floats) are reasonable but unspecified
    for units with spaces or for values beyond float precision.
-7. **`S#write` is not atomic** (clear, then write).
+7. ~~**`S#write` is not atomic** (clear, then write).~~ **Closed
+   (December 2026):** a full run stages the site in a sibling temp
+   folder and swaps it in; mount points and symlinks fall back to an
+   in-place clear and write to keep the folder.
 8. **The gems are pinned to a Ruby 3.4 world**; a Ruby upgrade or a new
    Asciidoctor can change escaping or extension behaviour the tests pin
    (the `&quot;` form, the registry reset, the Logger quirk). Keep the
@@ -1246,7 +1280,7 @@ identifier beyond `element` and `location`.
 3. **Skip per-page conversion for representations that contain no
    `sysml-` macro** (a cheap substring check), which restores sharing for
    the common case.
-4. **Make `write` atomic**: render into a sibling temp folder, then swap.
+4. ~~**Make `write` atomic**: render into a sibling temp folder, then swap.~~ Done.
 5. **Tag the OpenSysML assumptions**: keep §13 updated; report new
    upstream issues there as they are met.
 6. **Close the observability gaps** (the review above), cheapest first:

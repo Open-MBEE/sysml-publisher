@@ -78,7 +78,6 @@ module SysmlPublisher
       # representation is converted, so the warning is placed in that one
       # (MC-19).
       seen = {}
-      env = r.env
       warn = lambda do |w|
         key = [w.page, w.macro]
         next if seen[key]
@@ -101,52 +100,58 @@ module SysmlPublisher
       r.registry = reg
       # Asciidoctor's own messages go to the rendering's logger as they
       # happen (CLI-6); the gem keeps one global logger behind
-      # LoggerManager.
-      Asciidoctor::LoggerManager.logger = AsciidocLog.new(r, logger) if logger
+      # LoggerManager, so the caller's is put back when the render ends,
+      # however it ends — an embedding host or a test keeps its own.
+      previous_logger = Asciidoctor::LoggerManager.logger
+      begin
+        Asciidoctor::LoggerManager.logger = AsciidocLog.new(r, logger) if logger
 
-      # Titles come from the converted bodies, so convert all bodies
-      # first. A single-page run (CLI-13) converts only its page's: the
-      # other pages' titles do not exist in this run, which is why the
-      # sidebar shows the elements' names there (SB-12).
-      bodies = {}
-      t.pages.each do |n|
-        next if options.page && !n.equal?(options.page)
+        # Titles come from the converted bodies, so convert all bodies
+        # first. A single-page run (CLI-13) converts only its page's: the
+        # other pages' titles do not exist in this run, which is why the
+        # sidebar shows the elements' names there (SB-12).
+        bodies = {}
+        t.pages.each do |n|
+          next if options.page && !n.equal?(options.page)
 
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        bodies[n] = r.body(n)
-        next unless logger
+          started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+          bodies[n] = r.body(n)
+          next unless logger
 
-        logger.debug("page converted", element: n.qualified_name,
-                     representations: n.own.length + n.inherited.length,
-                     duration: Renderer.duration(started))
+          logger.debug("page converted", element: n.qualified_name,
+                       representations: n.own.length + n.inherited.length,
+                       duration: Renderer.duration(started))
+        end
+        if options.page
+          # The one page's title, from its own converted bodies (PG-8): no
+          # sibling group stands around it, so nothing to dedup against
+          # (PG-9).
+          b = bodies[options.page]
+          title = b&.doc_title || Title.plain("untitled-1")
+          res.pages[options.page] = Page.new(title:, own: b ? b.own : [],
+                                             inherited: b ? b.inherited : [])
+        else
+          assign_titles(t.root, bodies, res.pages)
+        end
+        # The pages' model locations for the site manifest (PT-7): the
+        # first representation of each page (own first, then inherited,
+        # the page order PG-2 shows them in) where it sits in the model
+        # files, by the same machinery that places macro warnings (MC-19).
+        # start_of caches by representation id, so representations shared
+        # by several pages are located once.
+        t.pages.each do |n|
+          next if options.page && !n.equal?(options.page)
+
+          rep = (n.own + n.inherited).first
+          next unless rep
+
+          start = r.sources.start_of(rep)
+          res.locations[n] = [start[:file], start[:line]] unless start[:line].zero?
+        end
+        res
+      ensure
+        Asciidoctor::LoggerManager.logger = previous_logger
       end
-      if options.page
-        # The one page's title, from its own converted bodies (PG-8): no
-        # sibling group stands around it, so nothing to dedup against
-        # (PG-9).
-        b = bodies[options.page]
-        title = b&.doc_title || Title.plain("untitled-1")
-        res.pages[options.page] = Page.new(title:, own: b ? b.own : [],
-                                           inherited: b ? b.inherited : [])
-      else
-        assign_titles(t.root, bodies, res.pages)
-      end
-      # The pages' model locations for the site manifest (PT-7): the
-      # first representation of each page (own first, then inherited,
-      # the page order PG-2 shows them in) where it sits in the model
-      # files, by the same machinery that places macro warnings (MC-19).
-      # start_of caches by representation id, so representations shared
-      # by several pages are located once.
-      t.pages.each do |n|
-        next if options.page && !n.equal?(options.page)
-
-        rep = (n.own + n.inherited).first
-        next unless rep
-
-        start = r.sources.start_of(rep)
-        res.locations[n] = [start[:file], start[:line]] unless start[:line].zero?
-      end
-      res
     end
 
     # assign_titles makes the pages of the children of parent, then of
@@ -181,7 +186,7 @@ module SysmlPublisher
 
     # Renderer converts one page tree.
     class Renderer
-      attr_reader :sources, :env
+      attr_reader :sources
       attr_accessor :registry, :current, :current_page
 
       def initialize(t, pages, res, logger)
@@ -193,12 +198,6 @@ module SysmlPublisher
         @current = nil    # the representation being converted
         @current_page = nil # the page it is converted for
         @registry = nil
-      end
-
-      # env is the macros' env, made by the registration; the renderer
-      # needs it for links.
-      def env
-        @env ||= Macros::Env.new(@t.model, @pages, ->(w) {})
       end
 
       # body is a page's converted representations, and the document title

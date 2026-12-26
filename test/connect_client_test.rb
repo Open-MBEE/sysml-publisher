@@ -4,14 +4,18 @@
 # The Connect client (DS-5): the same reads the gRPC client makes, over
 # the service's Connect surface (plain HTTP + JSON, no native gems),
 # answered in the same shapes — the two clients compared answer for
-# answer over one fixture, so the read layer above cannot tell which one
-# it reads through; a transport-level refusal is Client::CallError.
+# answer over the fixtures below, so the read layer above cannot tell
+# which one it reads through; a transport-level refusal is
+# Client::CallError. A client method or answer shape added to either
+# client belongs here too.
 require_relative "test_helper"
 
 module SysmlPublisher
   class ConnectClientTest < Minitest::Test
     FIXTURE = File.join(FIXTURES, "value-table")
-    VIEWS = File.join(FIXTURES, "views")
+    FIXTURES_PARSED = %w[value-table views metadata-table requirements warnings
+                         inherit crossfile ifaces figs member-list rep]
+                      .map { |name| File.join(FIXTURES, name) }
 
     def setup
       @api = Servicetest.api
@@ -27,11 +31,13 @@ module SysmlPublisher
     end
 
     def documents
-      [FIXTURE, VIEWS].flat_map do |dir|
-        ModelFolder.model_files(dir).map do |path|
-          { path:, content: File.read(path),
-            language: path.end_with?(".kerml") ? Client::LanguageKerML : "" }
-        end
+      FIXTURES_PARSED.flat_map { |dir| documents_for(dir) }
+    end
+
+    def documents_for(dir)
+      ModelFolder.model_files(dir).map do |path|
+        { path:, content: File.read(path),
+          language: path.end_with?(".kerml") ? Client::LanguageKerML : "" }
       end
     end
 
@@ -61,11 +67,26 @@ module SysmlPublisher
       assert_equal a.members, b.members
     end
 
+    def diagnostic_fields(parsed)
+      parsed.diagnostics.map { |d| [d.severity, d.message, d.file, d.line, d.col] }
+    end
+
     # DS-5: a parse answers the same model hash and the same diagnostics,
     # each diagnostic the same severity, message and location.
     def test_parse_sources_answers_the_same_model
       assert_equal @grpc_parsed.model_hash, @connect_parsed.model_hash
-      assert_equal @grpc_parsed.diagnostics, @connect_parsed.diagnostics
+      assert_equal diagnostic_fields(@grpc_parsed), diagnostic_fields(@connect_parsed)
+    end
+
+    # DS-5: diagnostics agree on a model the service rejects too — the
+    # same severity, message and location on both wires.
+    def test_parse_diagnostics_agree_on_a_rejected_model
+      dir = File.join(FIXTURES, "syntaxerror")
+      docs = documents_for(dir)
+      a = @grpc.parse_sources(docs)
+      b = @connect.parse_sources(docs)
+      assert_equal diagnostic_fields(a), diagnostic_fields(b)
+      refute_empty b.diagnostics
     end
 
     # DS-5: a query answers the same elements, all of them and filtered,

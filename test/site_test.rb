@@ -185,6 +185,22 @@ module SysmlPublisher
       assert_includes log, %(msg="manifest written" path="#{File.join(@out, "site.json")}")
     end
 
+    # CLI-6: Render.tree routes Asciidoctor's messages through the run's
+    # logger and puts the caller's Asciidoctor logger back when it ends,
+    # so an embedding host keeps its own.
+    def test_render_restores_the_asciidoctor_logger
+      previous = Asciidoctor::LoggerManager.logger
+      ours = Asciidoctor::MemoryLogger.new
+      Asciidoctor::LoggerManager.logger = ours
+      m = load_fixture("smoke")
+      t = Tree.build(model: m)
+      log = Log.new(StringIO.new, level: Logger::WARN, formatter: Formatters::Text)
+      Render.tree(t, Render::Options.new(logger: log, pages: nil, views: nil, macros: [], page: nil))
+      assert_same ours, Asciidoctor::LoggerManager.logger
+    ensure
+      Asciidoctor::LoggerManager.logger = previous
+    end
+
     def test_empty_ancestor_pages_say_so
       publish
       pkg = File.read(File.join(@out, "S", "index.html"))
@@ -199,6 +215,58 @@ module SysmlPublisher
       assert_equal CLI::ExitFailure, code
       assert_match(/refusing to replace a folder/, log)
       assert File.file?(File.join(@out, "keep.txt"))
+    end
+
+    # CLI-4: an existing empty folder is replaced (it has nothing to lose).
+    def test_writing_into_an_existing_empty_folder
+      FileUtils.mkdir_p(@out)
+      assert_equal CLI::ExitOK, publish
+      assert File.file?(File.join(@out, Site::Marker))
+      assert File.file?(File.join(@out, "index.html"))
+    end
+
+    # CLI-4: a site path that is a file, not a folder, is refused and left
+    # as it was.
+    def test_writing_onto_a_file_is_refused
+      File.write(@out, "not a folder")
+      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out])
+      assert_equal CLI::ExitFailure, code
+      assert_match(/refusing to replace .*not a folder/, log)
+      assert_equal "not a folder", File.read(@out)
+    end
+
+    # CLI-4: a failed write leaves the previous site as it was — the site
+    # is staged beside the folder and swapped only when complete.
+    def test_a_failed_write_leaves_the_previous_site
+      publish
+      before = File.read(File.join(@out, "index.html"))
+      s = Site::S.new
+      s.dirs << "clash"
+      s.files["clash"] = "data" # a file where the skeleton made a folder
+      err = assert_raises(SysmlPublisher::Error) { s.write(@out) }
+      assert_match(/writing the site/, err.message)
+      assert_equal before, File.read(File.join(@out, "index.html"))
+      assert File.file?(File.join(@out, Site::Marker))
+      assert_empty Dir.children(@dir).grep(/\.sysml-publish-/), "the staging folder is cleaned up"
+    end
+
+    # CLI-4: a symlinked site folder is written through, not replaced.
+    def test_writing_through_a_symlinked_site_folder
+      real = File.join(@dir, "real-site")
+      FileUtils.mkdir_p(real)
+      File.symlink(real, @out)
+      assert_equal CLI::ExitOK, publish
+      assert File.symlink?(@out)
+      assert File.file?(File.join(real, Site::Marker))
+      assert File.file?(File.join(real, "index.html"))
+    end
+
+    # CLI-4: the swap keeps the site folder's permissions.
+    def test_writing_keeps_the_site_folder_permissions
+      FileUtils.mkdir_p(@out)
+      File.chmod(0o775, @out)
+      assert_equal CLI::ExitOK, publish
+      assert_equal 0o775, File.stat(@out).mode & 0o7777
     end
 
     def test_writing_replaces_a_marked_folder

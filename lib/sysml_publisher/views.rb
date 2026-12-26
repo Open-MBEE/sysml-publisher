@@ -245,17 +245,6 @@ module SysmlPublisher
 
         lines.join("; ")
       end
-
-      # stderr_reason is what a failing program wrote to stderr, its
-      # non-empty lines with the command's own "name: " prefix stripped,
-      # joined with "; " — or the exit status when it wrote nothing.
-      # The extension's renderer bridge answers the same (EX-10).
-      def stderr_reason(stderr, program, status)
-        lines = stderr.strip.split("\n").map { |l| l.strip.delete_prefix("#{program}: ") }.reject(&:empty?)
-        return status.to_s if lines.empty?
-
-        lines.join("; ")
-      end
     end
 
     # NoPrograms is the procs of an engine that runs no programs: WASM

@@ -5,6 +5,7 @@ require "cgi"
 require "erb"
 require "fileutils"
 require "json"
+require "tmpdir"
 
 module SysmlPublisher
   # Site lays a rendered page tree (Render) out as a static HTML site and
@@ -58,36 +59,36 @@ module SysmlPublisher
 
       # write replaces the contents of the site folder dir with the site
       # (CLI-4). An existing folder is replaced only when it is empty or
-      # carries Marker from a previous run. The folder itself is kept —
-      # only its contents are cleared — so a folder mounted in a container
-      # (a mount point cannot be unlinked) and the operator's permissions
-      # on it survive a run. merge (a single-page run, CLI-13) clears
-      # nothing: the run adds its page to the folder a previous run
-      # wrote, so a full site can be built by -page runs one after
+      # carries Marker from a previous run. A full run stages the whole
+      # site in a sibling temp folder first and swaps it into place, so a
+      # failure while writing leaves the previous site exactly as it was
+      # (CLI-4, but no partial site on a crash or a full disk). Where a
+      # swap would replace the folder itself — a mount point (cannot be
+      # unlinked) or a symlink — it falls back to clearing the folder's
+      # contents and writing there, preserving the folder inode and the
+      # operator's permissions on it. merge (a single-page run, CLI-13)
+      # clears nothing: the run adds its page to the folder a previous
+      # run wrote, so a full site can be built by -page runs one after
       # another.
       def write(dir, merge: false)
-        entries = self.class.check_replaceable(dir)
-        unless merge
-          entries.each do |e|
-            FileUtils.rm_rf(File.join(dir, e))
-          rescue StandardError => e
-            raise Error, "clearing the previous site: #{e.message}"
-          end
+        abs = File.expand_path(dir)
+        entries = self.class.check_replaceable(abs)
+        if merge
+          write_in_place(abs, entries, merge: true)
+        else
+          write_swapped(abs, entries)
         end
-        @dirs.each do |d|
-          FileUtils.mkdir_p(File.join(dir, d), mode: 0o755)
-        end
-        @files.each do |name, data|
-          p = File.join(dir, name)
-          FileUtils.mkdir_p(File.dirname(p), mode: 0o755)
-          File.write(p, data, mode: "wb")
-        end
+      rescue SystemCallError => e
+        raise Error, "writing the site: #{e.message}"
       end
 
       # check_replaceable answers the entries of a folder dir this tool
       # may replace (CLI-4): one that does not exist, is empty, or carries
       # Marker from a previous run; [] when there is nothing to clear.
       def self.check_replaceable(dir)
+        if File.exist?(dir) && !Dir.exist?(dir)
+          raise Error, "refusing to replace #{dir}: not a folder"
+        end
         unless Dir.exist?(dir)
           return []
         end
@@ -98,6 +99,105 @@ module SysmlPublisher
           entries
         else
           raise Error, "refusing to replace a folder this tool did not create: #{dir} is not empty and has no #{Marker} file"
+        end
+      end
+
+      private
+
+      # write_swapped stages the site beside dir and swaps it in; if the
+      # folder cannot be renamed aside (a mount point, a symlink), it
+      # writes into the folder in place, clearing the entries recorded by
+      # check_replaceable.
+      def write_swapped(abs, entries)
+        parent = File.dirname(abs)
+        staging = nil
+        begin
+          begin
+            FileUtils.mkdir_p(parent)
+            staging = Dir.mktmpdir(".sysml-publish-", parent)
+          rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::EXDEV
+            # A mount point's parent can be read-only (a container's /):
+            # writing beside the folder is impossible, so write in it.
+            write_in_place(abs, entries, merge: false)
+            return
+          end
+          populate(staging)
+          if swap_in(staging, abs)
+            staging = nil # renamed away
+          else
+            write_in_place(abs, entries, merge: false)
+          end
+        ensure
+          FileUtils.rm_rf(staging) if staging && File.exist?(staging)
+        end
+      end
+
+      # swap_in renames staging to abs, moving an existing folder aside and
+      # restoring it when the swap fails. It returns false when abs cannot
+      # be swapped (a mount point or a symlink), leaving staging in place
+      # for the caller's in-place write; true when abs holds the new site.
+      def swap_in(staging, abs)
+        restore_mode(staging, abs)
+        unless Dir.exist?(abs)
+          File.rename(staging, abs)
+          return true
+        end
+        return false if File.symlink?(abs)
+
+        backup = "#{abs}.sysml-publish-old-#{Process.pid}-#{rand(1_000_000)}"
+        File.rename(abs, backup)
+        begin
+          File.rename(staging, abs)
+        rescue SystemCallError
+          File.rename(backup, abs)
+          raise
+        end
+        FileUtils.rm_rf(backup)
+        true
+      rescue Errno::EBUSY, Errno::EXDEV, Errno::EACCES, Errno::EPERM
+        false
+      end
+
+      # restore_mode gives staging the folder's permissions when abs is an
+      # existing folder, or the default mode for a new one.
+      def restore_mode(staging, abs)
+        if Dir.exist?(abs) && !File.symlink?(abs)
+          stat = File.stat(abs)
+          File.chmod(stat.mode & 0o7777, staging)
+          begin
+            File.chown(stat.uid, stat.gid, staging)
+          rescue SystemCallError
+            # ownership is the caller's where it cannot be given
+          end
+        else
+          File.chmod(0o755, staging)
+        end
+      end
+
+      # write_in_place writes the site straight into dir, clearing its
+      # entries first unless merge (the single-page run's addition).
+      def write_in_place(abs, entries, merge:)
+        FileUtils.mkdir_p(abs, mode: 0o755)
+        unless merge
+          entries.each do |e|
+            FileUtils.rm_rf(File.join(abs, e))
+          rescue StandardError => e
+            raise Error, "clearing the previous site: #{e.message}"
+          end
+        end
+        populate(abs)
+        nil
+      end
+
+      # populate writes the folder skeleton and every file into dir.
+      def populate(dir)
+        @dirs.each do |d|
+          FileUtils.mkdir_p(File.join(dir, d), mode: 0o755)
+        end
+        @files.each do |name, data|
+          p = File.join(dir, name)
+          FileUtils.mkdir_p(File.dirname(p), mode: 0o755)
+          File.write(p, data, mode: "wb")
         end
       end
     end

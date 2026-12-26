@@ -24,6 +24,10 @@ module SysmlPublisher
   #   positional id (§13, 6), so a macro evaluates against the element,
   #   not its defaults.
   #
+  # ConnectClient (DS-5) answers the same methods in the same shapes over
+  # plain HTTP; a method or answer shape added here needs its counterpart
+  # there and a case in test/connect_client_test.rb.
+  #
   # Not safe for concurrent use. Dial connects lazily: an unreachable
   # service shows on the first call, as Unavailable.
   class Client
