@@ -342,3 +342,204 @@ Lessons pinned:
   `src/` alone ran stale code, which cost an afternoon of "the
   extension behaves differently from the repro". `test:integration`
   now runs `npm run build` before `vscode-test`.
+
+## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
+
+Status: planned, not started. The decision this section records: the
+preview becomes dynamic — a preview start builds only the index (the
+tree, the titles, the icons, the manifest) and serves a shell whose
+body is empty; page bodies are produced on demand as one serializable
+`PageResult`, first by the extension host's WASM engine (A), then by
+the same Ruby renderer running in the browser under WASM Ruby (B2),
+which dials the sysml-grpc service itself over Connect — through a
+same-origin proxy, so no REST layer is added and no CORS is asked of
+the service. The static publish (the CLI, docs/example) is untouched,
+and the server-side rendering stays as the fallback.
+
+The one seam that makes the two one plan: the shell never knows where
+a `PageResult` came from. Render splits into an IndexBuilder (the
+tree, the titles without converting the bodies, the icons, the rep
+locations) and a PageRenderer (one page: the model client, the pages
+map, the views, the macro registry and the warning sink in; the
+`PageResult` out — the element, its qualified name, the title's html
+and text, the own and the inherited bodies, the warnings with their
+fields apart, the assets the page needs), the contract is JSON, and
+the renderer holds no host I/O: no stdout, no disk, no Node or WASI
+assumption. MC-3 (a representation converts on every page that shows
+it) and MC-7 (one warning per page and macro) live inside the
+PageRenderer, wherever it runs.
+
+Milestones, each ending with the suite green:
+
+- **M0 — the split, no behaviour change.** `Render.tree` and
+  `Site.render` become the composition of the IndexBuilder and the
+  PageRenderer; the static site's output stays byte-identical (a
+  golden test pins it). Titles are extracted without converting
+  bodies: per representation, load the header only and read the
+  doctitle (parse, no convert — the macros never run), then PG-8's
+  untitled-N, PG-6's empty-ancestor name and PG-9's sibling dedup;
+  measure the load, and fall back to a first-line `= Title` parse
+  with the title line alone converted if it is too heavy. The
+  `PageResult` JSON shape is pinned by a test — it is B2's contract.
+- **M1 — the dynamic preview in the extension (A).** The driver gains
+  `build_index` and `render_page` beside `publish` (STATE keeps the
+  open model, the index, and a `PageResult` cache keyed by model hash
+  and element); serve.ts serves the shell at `/` and at every page
+  path (the tree's relative links keep working), `/index.json` (the
+  index payload with the model hash, no-cache, PT-7's read-fresh
+  rule), `/page/<element>?v=<hash>` (the `PageResult`; a hash
+  mismatch answers 409 so the shell refetches the index) and
+  `/warnings` (macro warnings posted back to the manager). The engine
+  writes the shell, the assets and `index.json` into the site folder
+  at index build — the pages are never written. `preview.js` fetches
+  the index on load, builds the sidebar over the tree data,
+  intercepts the site's links, fetches the page, swaps the main
+  content, updates the title, the active item and the URL, and
+  re-fetches the index on a browser reload — the tree cache updates
+  on refresh. The manager's start builds the index alone (a fast
+  first paint, an empty body), the watcher rebuilds the index on a
+  change (parse errors stay visible) while the bodies stay lazy,
+  Update Current Page becomes a `render_page` of the resolved element
+  (no merge write, no SB-12 names-lock — the index has every title),
+  and the diagnostics take the macro warnings from each `PageResult`
+  with EX-3's replace rules.
+- **M2 — the B2 spike.** The engine is served to the page, same
+  origin, no cache: the wasm module, the gems, the tool's lib, the
+  plugins, and the model files' contents (Sources' warning
+  locations). serve.ts gains the same-origin proxy — `POST
+  /api/sysml.SysMLService/<Method>` forwarded to the service's
+  Connect endpoint, `/bridge/dot` and `/bridge/drawio` to the
+  renderer bridge — which replaces CORS entirely, works for any
+  service (a remote `-api` one too) and keeps the service's address
+  private; `ConnectWasm::Fetch` already rides the host's fetch, so
+  the browser's works unchanged. A Web Worker inside the preview
+  iframe boots @ruby/wasm-wasi, loads the gems and the lib, and a
+  minimal driver renders one fixture page from {api: `/api`, the
+  model hash, the element, the pages, the plugins, the file
+  contents}; a parity harness compares the answer against the
+  server's `PageResult`. The learnings gate M3: the boot time and the
+  memory per tab, the worker's lifecycle, the JS interop under the
+  browser build, how the model hash and the file contents are handed
+  in, and whether Sources works from provided contents.
+- **M3 — B2 productized.** `ruby/page_renderer.rb`, the browser
+  driver: registers the macros and the plugins, renders one page,
+  posts its warnings to `/warnings`. A setting (`clientRenderer`:
+  auto | browser | server, default auto) prefers the browser renderer
+  with an automatic fallback to the server endpoint on a boot failure
+  or a worker crash (one restart attempt); the shell consumes the
+  `PageResult` identically either way. The views render through the
+  proxy (dot and drawio over `/bridge`, the service's renderers over
+  `/api/RenderView`); the worker's VM lives across pages, its
+  `PageResult` cache drops on a model hash change, and the client
+  renderer joins the records (`client engine booted`, `page rendered`
+  with its duration). Parity tests over the fixtures join the
+  integration suite.
+- **M4 — requirements and docs.** requirements.org gains the DP-*
+  requirements (the index-only start, the lazy pages, the
+  `PageResult` contract, the versioning by model hash, the cache and
+  refresh rules, the client renderer and its fallback, the
+  same-origin proxy, the warnings channel) and amends EX-2/3/6/8/11
+  where the behaviour changed; the decisions are recorded (DS-6 the
+  split and the contract, DS-7 the browser renderer, the proxy and
+  the fallback). AGENTS.md §3/§5.6, the extension's README and the
+  root README's preview section follow; the spike harness is removed,
+  and docs/example is regenerated only if the static templates
+  changed (they should not).
+
+Ordering: M0 → M1 → M2 → M3 → M4; M2's asset serving and its proxy
+can start beside a late M1.
+
+The refactoring discipline this plan runs by (reviewed December 2026 —
+Fowler's small behaviour-preserving steps, the parallel change
+(expand–migrate–contract) and strangler patterns, and this repo's own
+rules: §6's invariants, §8's testing conventions, the lessons pinned
+above):
+
+- **Refactor and rework are different commits.** M0 is a pure
+  refactoring: behaviour preserved, the pins prove it, no requirement
+  moves. M1 on are migrations that change behaviour, and each carries
+  its requirements.org update in the same commit — never a structural
+  move and a behaviour change mixed, and a bug found on the way is
+  fixed in its own commit, not folded into the move.
+- **The safety net comes first.** Before code moves: the static
+  site's output pinned byte-identical (a golden test over a fixture,
+  and `git diff docs/example` empty after a regenerating run); the
+  new contracts pinned as tests the moment they are invented (the
+  PageResult JSON, the index payload); the known test gaps inside the
+  blast radius closed first — §8's between-pages cancellation check
+  and inheritance-cycle safety sit exactly where M0 cuts. After a
+  pinning test is written, the rule is broken once in the code to see
+  the test fail (§8's convention).
+- **Small strides, each one green.** One refactoring per commit, the
+  suite passing, the tree runnable end to end; no long-lived
+  branches — small stacked changes merged often, the way the repo's
+  per-requirement history already reads. When a stride goes red it is
+  reverted and a smaller one taken — the leaves of the split first
+  (the Title handling, the PageResult struct, the PageRenderer, the
+  IndexBuilder, then the re-composition), never one big cut patched
+  forward under pressure.
+- **Branch by abstraction, change in parallel.** The seam lands under
+  the old signature first: `Render.tree` keeps its interface while it
+  becomes the composition, the callers move to the new entries, and
+  the old path is deleted last, when nothing dials it. The server
+  renderer stays as the fallback the whole way, and the fallback is
+  exercised by a test at every milestone — an untested fallback is a
+  liability, not a safety net.
+- **The invariants are the fence.** §6's list is the review checklist
+  of every milestone (per-page conversion MC-3, the one-warning rule
+  MC-7, the marked-folder rule, a failing macro never stopping a
+  run); every new model→HTML and model→JSON boundary states and tests
+  its escaping rule — the tree data's `<` → \u003c rule reused for
+  anything embedded in a script element, the warnings' text included.
+  The contracts are additive within a milestone; the shell and the
+  engine ship together, so parity tests, not version negotiation,
+  keep the pair honest.
+- **Parity is a gate, not an aspiration.** A fixture page rendered by
+  the server and by the browser must answer the same PageResult (the
+  defined nondeterminism aside — durations, timestamps) over the
+  whole testdata corpus before M3 flips the default to auto.
+- **Host I/O stays at the edges.** The render path gains no host
+  calls — the transport seam and the bridge are the existing edges,
+  the same-origin proxy is an edge of serve.ts; what differs per host
+  lives in the drivers (pipeline.rb, page_renderer.rb), and an
+  interop lesson found under one host is pinned in this file as it is
+  found. A behaviour that differs between hosts is fixed in the
+  shared code, not patched around in one host.
+- **Measure, then decide.** The title extraction's cost, the browser
+  boot, the per-page render times: the numbers are recorded in this
+  section at the milestone that measured them, nothing is optimized
+  on feel, and the CLI-6 records stay the field observation.
+- **The docs move with the code, and the new modules are shaped for
+  the seam.** requirements.org, AGENTS.md and the READMEs change in
+  the commit that changes the behaviour; the integration tests run a
+  freshly built dist/extension.js (the lesson above); each milestone
+  updates this section's status line and appends its lessons;
+  `git diff docs/example` stays empty unless the change meant it. The
+  IndexBuilder and the PageRenderer are explicit-input,
+  explicit-output modules — a function that is hard to test is
+  reshaped before it is reused (the house golden rule).
+
+Open decisions, to be answered in M1 and M2 (they change M1's shape):
+
+1. Unvisited pages' macro warnings — lazy rendering shows a page's
+   macro warnings only after it is visited, a real change against the
+   full publish. Accept it, or an opt-in background full render for
+   the diagnostics?
+2. Warning locations without the model files — serve the model files
+   read-only into the browser VM, or precompute the rep locations in
+   the index (M2 decides).
+3. What the dynamic preview writes — the shell, the assets and
+   `index.json` only (the recommendation; the pages are never
+   written), and whether a full static publish stays available as a
+   command.
+4. The model hash's lifetime — a service that evicts an old hash
+   answers the page request with a miss: the 409 path refetches the
+   index; the eviction behaviour is to be verified.
+5. Scope — the extension first; a dynamic `-serve` in the CLI is a
+   later, optional phase.
+
+The risks the plan carries: the browser WASM cost (the ~11 MB
+gzipped payload and the boot per tab — the worker reuse mitigates, M2
+measures before M3 commits to the default), and the plugins that need
+native code, which fail in the browser VM exactly as they fail in the
+extension host's today (EX-7's rule).
