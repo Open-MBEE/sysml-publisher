@@ -332,20 +332,35 @@ take the same converted pages: `render.rb` converts and titles,
   `mermaid`, `plantuml`, `d2`, `drawio`); another host renders the default
   `dot` only, and a named renderer fails rather than quietly writing
   `dot` (MC-21).
-- **Pass 1**: each page converts each of its representations with the
-  document attribute `sysml-element` set to the page's element id
-  (`Macros::AttrElement`; MC-5). The first representation (page order:
-  own, then inherited) with an AsciiDoc header (`= Title`) supplies the
-  page title; later ones are converted with `showtitle` so their titles
-  stay visible (PG-10). Only a header title counts — Asciidoctor's
-  doctitle would fall back to the first section.
-- **Pass 2** (`assign_titles`): per sibling group — document title, else
-  `untitled-N`; empty ancestor pages use the element name; duplicates get
-  `-N` (PG-8, PG-9). A title has an HTML form (heading, keeps inline
-  markup) and a text form (tab and sidebar).
-- returns `Result{tree, pages, warnings}`: a `Page{title, own,
-  inherited}` (HTML fragments) for every page of `tree.pages`, none for
-  the root; `warnings` as `Macros::Warning`s, location filled.
+- **The index first** (`Index.build(t, reg, sources, context:)`): every
+  page's title, the position of the representation that gave it, and
+  the page's model location (PT-7) — read from each representation by a
+  full Asciidoctor parse whose body is never converted, so the body's
+  macros never run (block macros are convert-time) while the title's
+  own inline macros do, on the page's element (the titles fixture's
+  `= Element: sysml-name:[]` resolves to the page's element, MC-3). A
+  header-only parse does not serve this — the doctitle's substitutions
+  are lazy, and only a fully parsed document substitutes the title's
+  macros. The index is what the dynamic preview builds at its start
+  (PLAN.md); measured on the UAV model (75 pages), it builds in ~143 ms,
+  3% of the ~4.7 s full render.
+- **The bodies** (`PageRenderer`, one page at a time): each page
+  converts each of its representations with the document attribute
+  `sysml-element` set to the page's element id (`Macros::AttrElement`;
+  MC-5). The index's title decides which representations show theirs:
+  the title-giving one and the titleless ones do not, the
+  representations after it convert with `showtitle` (PG-10). Only a
+  header title counts — Asciidoctor's doctitle would fall back to the
+  first section.
+- **The titles** (`assign_titles`): per sibling group — the index's
+  title, else `untitled-N`; empty ancestor pages use the element name;
+  duplicates get `-N` (PG-8, PG-9). A title has an HTML form (heading,
+  keeps inline markup) and a text form (tab and sidebar).
+- returns `Result{tree, pages, warnings}`: a `PageResult{element,
+  qualified_name, title, own, inherited}` (HTML fragments) for every
+  page of `tree.pages`, none for the root; `warnings` as
+  `Macros::Warning`s, location filled. `PageResult#as_json` is the
+  dynamic preview's page contract (PLAN.md), fields additive.
 
 `Site.render(tree:, logger:, views:, options:)` is `Render.tree` then
 `Site.new`; it is what the CLI calls. `Site.new(result, options{title:,

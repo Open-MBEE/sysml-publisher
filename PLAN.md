@@ -345,7 +345,9 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
 
-Status: planned, not started. The decision this section records: the
+Status: **M0 done** (December 2026, five commits: the golden pins, the
+Index, the migration, the PageResult contract); M1–M4 not started. The
+decision this section records: the
 preview becomes dynamic — a preview start builds only the index (the
 tree, the titles, the icons, the manifest) and serves a shell whose
 body is empty; page bodies are produced on demand as one serializable
@@ -518,6 +520,36 @@ above):
   IndexBuilder and the PageRenderer are explicit-input,
   explicit-output modules — a function that is hard to test is
   reshaped before it is reused (the house golden rule).
+
+**M0 is done.** The index (`Render::Index`) builds a tree's titles, the
+title-giving representations and the locations without converting any
+body — 142.7 ms for the UAV model's 75 pages, 3% of the 4686.5 ms full
+render — and `Render.tree` composes it with the per-page
+`PageRenderer`, whose answer is the `PageResult` contract the
+milestones share (`as_json` pinned field by field). The static site's
+output is unchanged: the golden copies held through every step, and
+the regenerated docs/example differs only in the manifest's
+timestamp. Lessons pinned:
+
+- **A header-only Asciidoctor parse cannot read titles with macros.**
+  The doctitle's substitutions are lazy — they run when the title is
+  read — and only a document read through a full parse substitutes
+  the title's inline macros; a header-only parse leaves them literal
+  (the titles fixture's `= Element: sysml-name:[]` reads as the raw
+  macro text, which the golden test caught as the first red run of
+  this work). The index's title read is a full parse with the body
+  never converted: the body's macros never run (block macros are
+  convert-time — proven, not assumed), and the title's own do.
+- **`Macros.register` returns the Macros::Registry wrapper, not the
+  Asciidoctor registry.** The wrapper is not an extension registry;
+  handing it to Asciidoctor silences the macros while the formatting
+  substitutions keep working — titles with macros go out literal, a
+  failure only the fixtures' exact titles caught. The index takes
+  `reg`, the Asciidoctor registry, like the page renderer does.
+- **The golden test was the safety net the discipline promised.** The
+  first red run of the migration was found by it (the raw titles
+  above), not by hand; the byte-for-byte site pins are why this split
+  could move fast.
 
 Open decisions, to be answered in M1 and M2 (they change M1's shape):
 
