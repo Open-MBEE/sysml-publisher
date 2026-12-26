@@ -78,18 +78,23 @@ module SysmlPublisher
       attr_reader :titles, :title_sources, :locations, :sources
 
       # build computes the index of the tree t with the macro registry
-      # registry. The Sources it made for the locations are handed on,
-      # so the index and the page renderer share one.
-      def self.build(t, registry)
-        index = new(t, registry)
+      # registry, over the sources the caller shares with the page
+      # renderer, and, when a context is given (the renderer the pages
+      # will convert on), names the representation being read the
+      # current one while its title is read — so a failing title macro
+      # warns with the location and the page context the conversion
+      # would have given it (MC-19, MC-3).
+      def self.build(t, registry, sources, context: nil)
+        index = new(t, registry, sources, context)
         index.compute
         index
       end
 
-      def initialize(t, registry)
+      def initialize(t, registry, sources, context)
         @t = t
         @registry = registry
-        @sources = Sources.new(t.model.files)
+        @sources = sources
+        @context = context
         @titles = {}        # node => Title; absent when no representation has one
         @title_sources = {} # node => the title-giving representation's position
         @locations = {}     # node => [file, line]; absent when the body was not found
@@ -103,12 +108,16 @@ module SysmlPublisher
           reps.each_with_index do |rep, i|
             next if title
 
+            @context&.current = rep
+            @context&.current_page = n
             candidate = header_title(n, rep)
             next unless candidate
 
             title = candidate
             title_source = i
           end
+          @context&.current = nil
+          @context&.current_page = nil
           @titles[n] = title if title
           @title_sources[n] = title_source unless title_source.nil?
           rep = reps.first
@@ -145,7 +154,8 @@ module SysmlPublisher
       logger = options.logger
       pages = options.pages || t
       res = Result.new(t)
-      r = Renderer.new(t, pages, res, logger)
+      sources = Sources.new(t.model.files)
+      r = Renderer.new(t, pages, logger, sources)
 
       # One warning per page and macro (MC-7): a macro written twice on a
       # page, or shown there by two representations, warns once; every
@@ -181,16 +191,23 @@ module SysmlPublisher
       begin
         Asciidoctor::LoggerManager.logger = AsciidocLog.new(r, logger) if logger
 
-        # Titles come from the converted bodies, so convert all bodies
-        # first. A single-page run (CLI-13) converts only its page's: the
-        # other pages' titles do not exist in this run, which is why the
-        # sidebar shows the elements' names there (SB-12).
+        # The index first: every page's title and the representation
+        # that gave it, and the pages' model locations (PT-7). The
+        # header-only parse never parses a body, so the body's macros
+        # never run for it; the titles come from it (PG-8), and the
+        # title source decides which later representations show theirs
+        # (PG-10). A single-page run (CLI-13) converts only its page's
+        # bodies: the other pages' titles exist in the index all the
+        # same, and their locations are the index's.
+        index = Index.build(t, reg, sources, context: r)
+        res.locations.replace(index.locations)
+
         bodies = {}
         t.pages.each do |n|
           next if options.page && !n.equal?(options.page)
 
           started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-          bodies[n] = r.body(n)
+          bodies[n] = r.body(n, index.title_sources[n])
           next unless logger
 
           logger.debug("page converted", element: n.qualified_name,
@@ -198,30 +215,14 @@ module SysmlPublisher
                        duration: Renderer.duration(started))
         end
         if options.page
-          # The one page's title, from its own converted bodies (PG-8): no
-          # sibling group stands around it, so nothing to dedup against
-          # (PG-9).
+          # The one page's title, from the index (PG-8): no sibling
+          # group stands around it, so nothing to dedup against (PG-9).
           b = bodies[options.page]
-          title = b&.doc_title || Title.plain("untitled-1")
+          title = index.titles[options.page] || Title.plain("untitled-1")
           res.pages[options.page] = Page.new(title:, own: b ? b.own : [],
                                              inherited: b ? b.inherited : [])
         else
-          assign_titles(t.root, bodies, res.pages)
-        end
-        # The pages' model locations for the site manifest (PT-7): the
-        # first representation of each page (own first, then inherited,
-        # the page order PG-2 shows them in) where it sits in the model
-        # files, by the same machinery that places macro warnings (MC-19).
-        # start_of caches by representation id, so representations shared
-        # by several pages are located once.
-        t.pages.each do |n|
-          next if options.page && !n.equal?(options.page)
-
-          rep = (n.own + n.inherited).first
-          next unless rep
-
-          start = r.sources.start_of(rep)
-          res.locations[n] = [start[:file], start[:line]] unless start[:line].zero?
+          assign_titles(t.root, index, bodies, res.pages)
         end
         res
       ensure
@@ -230,11 +231,11 @@ module SysmlPublisher
     end
 
     # assign_titles makes the pages of the children of parent, then of
-    # their children. A page takes its document title, or untitled-N when
-    # its representations have none (PG-8); an empty ancestor page takes
-    # its element's name (PG-6). A title a sibling already has gets a -N
-    # suffix (PG-9).
-    def self.assign_titles(parent, bodies, pages)
+    # their children. A page takes the index's title for it, or
+    # untitled-N when its representations have none (PG-8); an empty
+    # ancestor page takes its element's name (PG-6). A title a sibling
+    # already has gets a -N suffix (PG-9).
+    def self.assign_titles(parent, index, bodies, pages)
       untitled = 0
       taken = {}
       parent.children.each do |c|
@@ -242,8 +243,8 @@ module SysmlPublisher
         title =
           if !c.documented?
             Title.plain(c.name)
-          elsif b&.doc_title
-            b.doc_title
+          elsif (t = index.titles[c])
+            t
           else
             untitled += 1
             Title.plain("untitled-#{untitled}")
@@ -255,57 +256,59 @@ module SysmlPublisher
         end
         taken[title.text] = true
         pages[c] = Page.new(title:, own: b ? b.own : [], inherited: b ? b.inherited : [])
-        assign_titles(c, bodies, pages)
+        assign_titles(c, index, bodies, pages)
       end
     end
 
-    # Renderer converts one page tree.
+    # Renderer converts one page tree's bodies, one page at a time: the
+    # titles come from the index, so a body converts knowing only
+    # whether an earlier representation gave the page its title (PG-10).
     class Renderer
       attr_reader :sources
       attr_accessor :registry, :current, :current_page
 
-      def initialize(t, pages, res, logger)
+      def initialize(t, pages, logger, sources)
         @t = t
         @pages = pages
-        @res = res
         @logger = logger
-        @sources = Sources.new(t.model.files)
+        @sources = sources
         @current = nil    # the representation being converted
         @current_page = nil # the page it is converted for
         @registry = nil
       end
 
-      # body is a page's converted representations, and the document title
-      # of the first of them that has one (PG-8).
+      # body is a page's converted representations: own, then the
+      # inherited ones. title_source is the position of the
+      # representation that gave the page its title (the index's,
+      # PG-8); the representations after it show their own titles
+      # (PG-10), the title-giving one and the titleless ones do not.
       class Body
-        attr_accessor :doc_title
         attr_reader :own, :inherited
 
         def initialize
           @own = []
           @inherited = []
-          @doc_title = nil
         end
       end
 
-      def body_new
-        Body.new
-      end
-
-      def body(n)
+      def body(n, title_source = nil)
         b = Body.new
-        n.own.each { |rep| b.own << convert(n, rep, b) }
-        n.inherited.each { |rep| b.inherited << convert(n, rep, b) }
+        n.own.each_with_index do |rep, i|
+          b.own << convert(n, rep, show?(title_source, i))
+        end
+        n.inherited.each_with_index do |rep, j|
+          b.inherited << convert(n, rep, show?(title_source, n.own.length + j))
+        end
         b
       end
 
       # convert converts rep as shown on the page of n, which macros may
-      # refer to. The first document title found becomes the page title
-      # and is left out of the body; the titles of later representations
-      # stay in theirs (PG-10).
-      def convert(n, rep, b)
+      # refer to. The index already holds the page's title: a
+      # representation that is not the title-giving one, but follows
+      # one, shows its title in its body (PG-10).
+      def convert(n, rep, show_title)
         attrs = { Macros::AttrElement => n.id }
-        attrs["showtitle"] = "" if b.doc_title
+        attrs["showtitle"] = "" if show_title
         @current = rep
         @current_page = n
         # The body as the model has it: a line written directly under the
@@ -317,13 +320,6 @@ module SysmlPublisher
         out = doc.convert
         @current = nil
         @current_page = nil
-        if b.doc_title.nil? && doc.header?
-          # Both are Asciidoctor output: the converted title, and the same
-          # title with its markup removed.
-          html = doc.doctitle
-          text = doc.doctitle(sanitize: :plain)
-          b.doc_title = Title.new(html:, text:) unless text.to_s.strip.empty?
-        end
         out
       rescue StandardError => e
         owner = @t.by_id[rep.owner] || Struct.new(:qualified_name).new(rep.owner)
@@ -333,6 +329,15 @@ module SysmlPublisher
       def self.duration(from)
         d = Process.clock_gettime(Process::CLOCK_MONOTONIC) - from
         "#{(d * 1000).round(2)}ms"
+      end
+
+      private
+
+      # show? is whether the representation at position i of the page's
+      # own + inherited shows its title: an earlier representation gave
+      # the page its title (PG-10).
+      def show?(title_source, i)
+        !title_source.nil? && i > title_source
       end
     end
 

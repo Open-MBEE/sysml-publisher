@@ -24,7 +24,7 @@ module SysmlPublisher
       t = Tree.build(model: m)
       reg = Asciidoctor::Extensions.create
       Macros.register(reg, model: m, pages: t, warn: nil)
-      [t, Render::Index.build(t, reg)]
+      [t, Render::Index.build(t, reg, Render::Sources.new(m.files))]
     end
 
     def by_dir(t)
