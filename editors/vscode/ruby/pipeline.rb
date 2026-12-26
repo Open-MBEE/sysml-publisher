@@ -45,6 +45,8 @@ $LOAD_PATH.unshift "/app/lib"
 $LOAD_PATH.unshift "/app"
 Dir["/app/gems/*/lib"].each { |path| $LOAD_PATH.unshift path }
 
+require "json"
+
 %w[
   sysml_publisher/errors
   sysml_publisher/client
@@ -110,19 +112,24 @@ module SysmlPreview
   # publishes dial through, the watched contents the last attempt saw
   # (model files and macros plugins, by path — a skip's key), and the
   # pages array of the manifest the last full publish wrote (a page
-  # publish refreshes its entry in it). A restart forgets all of it: a
-  # fresh VM re-reads everything, the way a restarted run does.
-  STATE = { client: nil, contents: nil, pages: nil }
+  # publish refreshes its entry in it). The dynamic preview's build
+  # keeps, beside them, the model it parsed (open: a page's render
+  # reads it), the tree, the render context (the registry, the index,
+  # the assigned titles — the shared rendering), the model hash the
+  # versioning keys on, and the pages' rendered cache keyed by
+  # qualified name. A restart forgets all of it: a fresh VM re-reads
+  # everything, the way a restarted run does.
+  STATE = { client: nil, contents: nil, pages: nil, model: nil, tree: nil,
+            ctx: nil, hash: nil, page_cache: nil }
 
   module_function
 
-  # log is one NDJSON record, the CLI's JSON formatter's shape: the
-  # level, a UTC time, the message, and the keywords' values as they
-  # are (CLI-6's raw_value rule).
+  # log is one NDJSON record, the CLI's JSON formatter's shape (CLI-6):
+  # the level, a UTC time, the message, and the keywords' values as they
+  # are — the run logger's own, so the driver's records and the
+  # packages' interleave on one stream in one shape.
   def log(level, msg, **keywords)
-    require "json"
-    time = Time.now.utc.strftime("%Y-%m-%dT%H:%M:%SZ")
-    puts JSON.generate({ level:, time:, msg: msg.to_s }.merge(keywords))
+    LOGGER.public_send(level, msg, **keywords)
   end
 
   def duration(from)
@@ -280,6 +287,164 @@ module SysmlPreview
     # service keeps the model it parsed (DS-1); this side keeps the
     # contents it saw and the manifest it wrote.
     model&.close if defined?(model)
+  end
+
+  # build_index builds the dynamic preview's index (PLAN.md): the model
+  # parsed, the tree built whole, the macros and the plugins on the
+  # registry, the index and the payload read, and the site folder
+  # written with the shell, the assets, index.json, the manifest and
+  # the marker — the pages are never written; every page path is the
+  # shell's and the bodies come from render_page. n is the attempt
+  # number: 1 is the preview's first build, whose failure fails the
+  # preview; every later one is a rebuild of a served index. auto marks
+  # a rebuild the watcher asked for: such a build is skipped when the
+  # watched contents are as the last attempt saw them (EX-6) — `index
+  # unchanged`, nothing dialed, nothing written; a first build is never
+  # skipped. The failure rules are the publish's (CLI-11): a first
+  # failure fails the preview, a later one keeps the last good index —
+  # whose model stays open, so the served pages still render — while it
+  # reports. It answers "ok", "unchanged" (skipped, EX-6), or "failed",
+  # the way publish does.
+  def build_index(n, auto = false)
+    stamps = watched_contents
+    if auto && n > 1 && stamps && stamps == STATE[:contents]
+      log("info", "index unchanged")
+      return "unchanged"
+    end
+    STATE[:contents] = stamps if stamps
+
+    started = started_at
+    macros = macros_files
+    log("info", "macros loaded", files: macros.length)
+    model = nil
+    begin
+      model = SysmlPublisher::ModelFolder.new(
+        dir: MODEL_DIR, api: API, logger: LOGGER,
+        client: (STATE[:client] ||= SysmlPublisher::ConnectClient.new(API))
+      ).load
+      model.warnings.each { |w| log("warn", "model warning", diagnostic: w) }
+
+      tree = SysmlPublisher::Tree.build(model: model)
+      tree.warnings.each { |w| log("warn", w) }
+      stage = started_at
+
+      # The context is the rendering the page renders share: the
+      # registry with the macros and the plugins on it, the index (its
+      # title macros run now — the plugins were loaded first), the
+      # assigned titles, the Sources. The index build's warnings — a
+      # failing title macro's, MC-19 — are this build's own, logged
+      # with their fields apart (CLI-6); the diagnostics feed from
+      # them.
+      index_warnings = []
+      ctx = SysmlPublisher::Render.context(
+        tree,
+        SysmlPublisher::Render::Options.new(logger: LOGGER, pages: nil,
+                                            views: SysmlPublisher::Views::InProcess.new(model:, procs: VIEWS_PROCS),
+                                            macros:, page: nil),
+        index_warnings
+      )
+      log("info", "page tree built", pages: tree.pages.length,
+          documented: tree.pages.count(&:documented?), duration: duration(stage))
+      index_warnings.each do |w|
+        kw = { page: w.page, macro: w.macro }
+        kw[:location] = w.location unless w.location.empty?
+        log("warn", w.message, **kw)
+      end
+
+      site = SysmlPublisher::Site.dynamic_site(
+        tree:, index: ctx.index, assigned: ctx.assigned,
+        title: TITLE, base_url: BASE_URL, model_hash: model.model_hash
+      )
+      site.write(SITE_DIR)
+
+      # The serving state swaps in complete: the model stays open (a
+      # page's render reads it), the previous one is released. A failed
+      # build leaves the last good state serving.
+      previous = STATE[:model]
+      STATE[:model] = model
+      STATE[:tree] = tree
+      STATE[:ctx] = ctx
+      STATE[:hash] = model.model_hash
+      STATE[:page_cache] = {}
+      model = nil # the state owns it now
+      previous&.close
+
+      log("info", "preview served", address: PREVIEW_URL) if n == 1 && !PREVIEW_URL.empty?
+      log("info", n == 1 ? "index built" : "index rebuilt", pages: tree.pages.length,
+          landing: File.join(SITE_DIR, "index.html"),
+          queries: STATE[:model].stats.queries, element_reads: STATE[:model].stats.reads,
+          cache_hits: STATE[:model].stats.hits, duration: duration(started))
+      "ok"
+    rescue SysmlPublisher::DiagnosticsError => e
+      e.errors.each { |d| log("error", "model error", diagnostic: d) }
+      if n == 1
+        log("error", "publishing failed: the model has errors; nothing written", errors: e.errors.length)
+      else
+        log("warn", "republishing failed: the model has errors; the published site stays (CLI-11)",
+            errors: e.errors.length)
+      end
+      "failed"
+    rescue StandardError => e
+      if n == 1
+        log("error", "publishing failed; nothing written", error: e.message)
+      else
+        log("warn", "republishing failed; the published site stays (CLI-11)", error: e.message)
+      end
+      "failed"
+    ensure
+      model&.close # the attempt's own, when it failed before the state took it
+    end
+  end
+
+  # render_page renders one page on demand (PLAN.md): the qualified
+  # name resolved against the whole tree (CLI-13's rules — an unknown
+  # name is reported and the attempt failed; a pageless element warns
+  # and answers no page), the page rendered on the context the index
+  # build shares, its PageResult the JSON the page endpoint answers.
+  # v is the hash the asking shell carried: not the served one, the
+  # shell is stale, and the answer says so (the shell reloads, the
+  # index as it now is). force (the update command) drops the page's
+  # cached rendering first. The answer is a JSON document:
+  # {"status":"ok","page":...} | {"status":"stale"} |
+  # {"status":"noPage"} | {"status":"failed","error":...}. Only a
+  # report, never a raise: a failing render keeps the served page (the
+  # shell keeps showing what it showed).
+  def render_page(page, v: nil, force: false)
+    return JSON.generate(status: "stale") if v && STATE[:hash] && v != STATE[:hash]
+
+    tree = STATE[:tree]
+    ctx = STATE[:ctx]
+    unless tree && ctx
+      log("warn", "page update failed", page: page, error: "no index is serving")
+      return JSON.generate(status: "failed", error: "no index is serving")
+    end
+    node = tree.pages.find { |n| n.qualified_name == page }
+    unless node
+      log("warn", "page update failed", page: page,
+          error: "no element of the model has this qualified name")
+      return JSON.generate(status: "failed",
+                           error: "no element of the model has this qualified name")
+    end
+    unless node.documented?
+      log("warn", "no page generated", element: page,
+          reason: "the element has no AsciiDoc representation to show")
+      return JSON.generate(status: "noPage")
+    end
+
+    cache = STATE[:page_cache] ||= {}
+    unless force
+      cached = cache[page]
+      return JSON.generate(status: "ok", page: cached) if cached
+    end
+
+    started = started_at
+    pg = SysmlPublisher::Render.page(ctx, node)
+    cache[page] = pg.as_json
+    log("info", "page rendered", element: page, duration: duration(started))
+    JSON.generate(status: "ok", page: pg.as_json)
+  rescue StandardError => e
+    log("warn", "rendering failed; the served page stays", element: page, error: e.message)
+    JSON.generate(status: "failed", error: e.message)
   end
 
   # watched_contents is what the publishes watch (EX-6): the model
