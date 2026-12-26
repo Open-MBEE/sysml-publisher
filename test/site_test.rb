@@ -48,22 +48,6 @@ module SysmlPublisher
       quiet_cli(["-api", Servicetest.api, "-model", @dir, "-out", @out] + argv)
     end
 
-    # render_fixture renders a testdata fixture's site in memory, the Go
-    # suite's renderSite: tree, then Render.tree + Site.layout.
-    def render_fixture(name, options: Site::Options.empty, views: nil)
-      m = load_fixture(name)
-      t = Tree.build(model: m)
-      Site.render(tree: t, views:, options:)
-    end
-
-    def load_fixture(name)
-      dir = File.join(FIXTURES, name)
-      skip("the fixture #{name} is not there") unless Dir.exist?(dir)
-      m = ModelFolder.new(dir:, api: Servicetest.api).load
-      Minitest.after_run { m.close } rescue m.close
-      m
-    end
-
     def assert_contains(s, file, *frags, absent: [])
       text = s.files[file]
       flunk("no file #{file}; have #{s.files.keys.grep(/index\.html\z/).sort.inspect}") unless text

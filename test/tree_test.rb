@@ -8,14 +8,6 @@ require_relative "test_helper"
 
 module SysmlPublisher
   class TreeTest < Minitest::Test
-    def load_fixture(name)
-      dir = File.join(FIXTURES, name)
-      skip("the fixture #{name} is not there") unless Dir.exist?(dir)
-      m = ModelFolder.new(dir:, api: Servicetest.api).load
-      Minitest.after_run { m.close } rescue m.close
-      m
-    end
-
     # load_uav loads the user's multi-file UAV model (model/ in the repo
     # root), which the Go suite's smoke tests also run; no testdata copy.
     def load_uav

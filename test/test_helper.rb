@@ -46,5 +46,23 @@ module Minitest
       code = SysmlPublisher::CLI.run(argv:, stderr:, stdout: StringIO.new)
       [code, stderr.string]
     end
+
+    # load_fixture loads the testdata fixture's model through the real
+    # service, and closes it after the test run answered.
+    def load_fixture(name)
+      dir = File.join(FIXTURES, name)
+      skip("the fixture #{name} is not there") unless Dir.exist?(dir)
+      m = SysmlPublisher::ModelFolder.new(dir:, api: Servicetest.api).load
+      Minitest.after_run { m.close } rescue m.close
+      m
+    end
+
+    # render_fixture renders a testdata fixture's site in memory, the
+    # Go suite's renderSite: tree, then Render.tree, then Site.
+    def render_fixture(name, options: SysmlPublisher::Site::Options.empty, views: nil)
+      m = load_fixture(name)
+      t = SysmlPublisher::Tree.build(model: m)
+      SysmlPublisher::Site.render(tree: t, views:, options:)
+    end
   end
 end

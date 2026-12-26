@@ -8,14 +8,6 @@ require_relative "test_helper"
 
 module SysmlPublisher
   class IconTest < Minitest::Test
-    def load_fixture(name)
-      dir = File.join(FIXTURES, name)
-      skip("the fixture #{name} is not there") unless Dir.exist?(dir)
-      m = ModelFolder.new(dir:, api: Servicetest.api).load
-      Minitest.after_run { m.close } rescue m.close
-      m
-    end
-
     def page(t, dir)
       n = t.pages.find { |p| p.dir == dir }
       flunk("no page at #{dir}; pages: #{t.pages.map(&:dir).inspect}") unless n
