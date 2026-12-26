@@ -304,6 +304,55 @@ module SysmlPublisher
       segs.empty? ? "index.html" : "#{segs.join('/')}/index.html"
     end
 
+    # index_payload is the dynamic preview's index (PLAN.md): one JSON
+    # document the shell, the page endpoint and the browser renderer
+    # (B2) all read — the tree as the sidebar shows it (the assigned
+    # titles, the icons, the site-root hrefs), every page's manifest
+    # fields (element, PT-7's file/line), and every page's
+    # representations with their bodies — the render inputs, so a page
+    # renders from the payload and the model client alone. index is the
+    # tree's index (the raw titles and the locations); assigned are the
+    # sibling-group titles over it (PG-8, PG-9), the same ones every
+    # page's render answers with. A title arrives as plain text: the
+    # browser writes it as text, as the pages' embedded tree data does.
+    def index_payload(tree:, index:, assigned:, title:, model_hash:)
+      {
+        modelHash: model_hash,
+        title:,
+        landing: "index.html",
+        tree: tree.root.children.map { |c| index_node(c, assigned, index) }
+      }
+    end
+
+    # index_node is one payload node: the sidebar item's fields and the
+    # page's render inputs together. The children ride the node, so one
+    # walk of the payload answers both the sidebar and a page lookup.
+    def index_node(n, assigned, index)
+      d = {
+        title: CGI.unescapeHTML(assigned.fetch(n).text),
+        name: n.name,
+        key: n.dir,
+        href: href_of(n),
+        element: n.qualified_name,
+        id: n.id
+      }
+      d[:classes] = "empty" unless n.documented?
+      if n.icon
+        d[:glyph] = n.icon.glyph
+        d[:iconClass] = Layout.icon_class(n.icon)
+        style = Layout.icon_style(n.icon)
+        d[:iconStyle] = style unless style.empty?
+      end
+      if (loc = index.locations[n])
+        d[:file] = loc[0]
+        d[:line] = loc[1]
+      end
+      d[:own] = n.own.map { |r| { id: r.id, owner: r.owner, body: r.body } }
+      d[:inherited] = n.inherited.map { |r| { id: r.id, owner: r.owner, body: r.body } }
+      d[:children] = n.children.map { |c| index_node(c, assigned, index) } unless n.children.empty?
+      d
+    end
+
     # Layout writes the pages of a rendered tree.
     class Layout
       attr_reader :mermaid, :icons, :symbols

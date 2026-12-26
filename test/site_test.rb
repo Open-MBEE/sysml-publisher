@@ -349,8 +349,7 @@ module SysmlPublisher
     # title — the title resolved on the usage's page when the
     # representation is inherited (the // notes in the fixture state the
     # expectations).
-    def test_rep_headers_are_the_page_titles
-      m = load_fixture("repheader")
+    def test_rep_headers_are_the_page_titles      m = load_fixture("repheader")
       t = Tree.build(model: m)
       res = Render.tree(t, Render::Options.defaults)
       cases = [
@@ -366,6 +365,70 @@ module SysmlPublisher
         flunk("no page for #{qualified_name}") unless n
         assert_equal want, res.pages[n].title.text, qualified_name
       end
+    end
+
+    # The dynamic preview's index payload (PLAN.md): the tree as the
+    # sidebar reads it — the assigned titles (PG-8, PG-9) as plain
+    # text, the icons, the site-root hrefs — with every page's manifest
+    # fields (element, PT-7's file/line) and its representations'
+    # bodies, the render inputs. The wire form is pinned for one page,
+    # the usage's: its representation is the inherited one (MC-3).
+    def test_the_index_payload
+      m = load_fixture("titles")
+      t = Tree.build(model: m)
+      ctx = Render.context(t, Render::Options.defaults, [])
+      payload = Site.index_payload(tree: t, index: ctx.index, assigned: ctx.assigned,
+                                   title: Site::LandingTitle, model_hash: m.model_hash)
+      assert_equal m.model_hash, payload[:modelHash]
+      assert_equal Site::LandingTitle, payload[:title]
+      assert_equal "index.html", payload[:landing]
+      # the tree: the package page, then its children in tree order
+      assert_equal ["T"], payload[:tree].map { |n| n[:key] }
+      root = payload[:tree].first
+      assert_equal "T", root[:name]
+      assert_equal "T", root[:element]
+      assert_equal "T/index.html", root[:href]
+      assert_equal "empty", root[:classes]
+      assert_empty root[:own]
+      refute root.key?(:file), "the empty ancestor page has no location (PT-7)"
+      kids = root[:children]
+      assert_equal %w[T/titled T/plain1 T/plain2 T/dupA T/dupB T/two T/u T/markup],
+                   kids.map { |n| n[:key] }
+      # the assigned titles, plain text
+      assert_equal "Element: titled", kids[0][:title]
+      assert_equal "untitled-1", kids[1][:title]
+      assert_equal "Same", kids[3][:title]
+      assert_equal "Same-2", kids[4][:title]
+      assert_equal "Second", kids[5][:title]
+      assert_equal "Element: u", kids[6][:title]
+      assert_equal "A bold <thing>", kids[7][:title]
+      # the manifest fields (PT-7): the file and the line of the page's
+      # first representation
+      assert_equal [File.join(FIXTURES, "titles", "titles.sysml"), 5], [kids[0][:file], kids[0][:line]]
+      assert_equal [File.join(FIXTURES, "titles", "titles.sysml"), 5], [kids[6][:file], kids[6][:line]]
+      # no icons on these pages
+      kids.each { |n| refute n.key?(:glyph), n[:key] }
+
+      # the wire contract, one page: the usage's, whose representation
+      # is the inherited one
+      u = kids[6]
+      titled = kids[0]
+      wire = JSON.parse(JSON.generate(payload))
+      assert_equal({
+                     "title" => "Element: u",
+                     "name" => "u",
+                     "key" => "T/u",
+                     "href" => "T/u/index.html",
+                     "element" => "T::u",
+                     "id" => u[:id],
+                     "file" => File.join(FIXTURES, "titles", "titles.sysml"),
+                     "line" => 5,
+                     "own" => [],
+                     "inherited" => [
+                       { "id" => u[:inherited][0][:id], "owner" => titled[:id],
+                         "body" => "= Element: sysml-name:[]\n\nTitled body.\n" }
+                     ]
+                   }, wire["tree"][0]["children"][6])
     end
 
     # CFG-5: canonical joins the base URL and a page's folder, escaping

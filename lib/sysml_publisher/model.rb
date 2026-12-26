@@ -63,6 +63,13 @@ module SysmlPublisher
     # Tops are the top-level elements, in file order: the members of each
     # file's root namespace.
 
+    # model_hash is the hash the service answered for the parsed model:
+    # every later read names it, and the dynamic preview's versioning
+    # keys on it (PLAN.md).
+    def model_hash
+      @parsed.model_hash
+    end
+
     def initialize(client, parsed, logger: nil)
       @client = client
       @parsed = parsed
