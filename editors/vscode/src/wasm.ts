@@ -29,6 +29,7 @@ export interface EngineSettings {
   macrosDir: string;   // the plugins directory, workspace-relative ("macros")
   verbose: boolean;    // the engine's DEBUG records (CLI-6's -v)
   bridge: string;      // the renderer bridge's address (EX-10; "" renders none)
+  clientRenderer: string; // where pages render (M2, PLAN.md): "" or "browser"
 }
 
 export interface RubyRuntime {
@@ -88,6 +89,7 @@ export async function startRuby(extensionPath: string, settings: EngineSettings)
       SYSML_MACROS_DIR: settings.macrosDir,
       SYSML_VERBOSE: settings.verbose ? "1" : "",
       SYSML_RENDER_BRIDGE: settings.bridge,
+      SYSML_CLIENT_RENDERER: settings.clientRenderer,
     },
   });
   const { vm } = await RubyVM.instantiateModule({ module, wasip1: wasi });

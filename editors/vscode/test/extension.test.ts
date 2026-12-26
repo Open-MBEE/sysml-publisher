@@ -513,4 +513,51 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     await waitFor("the preview the command started", async () => (await probe(url)) === 200, 60000);
     console.log("[test] the command started a stopped preview");
   });
+
+  test("the client renderer boots in the webview's worker and its render matches the server's (M2's spike)", async function () {
+    this.timeout(300000);
+    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const port = cfg.get<number>("port")!;
+    const url = `http://127.0.0.1:${port}/`;
+    await cfg.update("clientRenderer", "browser", vscode.ConfigurationTarget.Workspace);
+    try {
+      await vscode.commands.executeCommand("sysml-preview.previewSite");
+      await waitFor("the site manifest", () => fs.existsSync(manifest()));
+      // The worker's boot, through its own phase records (the spike's
+      // window into the boot from outside, PLAN.md): the last stored
+      // phase names where the boot is when it does not complete.
+      let lastPhase = "";
+      await waitFor("the worker's boot", async () => {
+        const r = await getBody(`${url}client-render/_boot`);
+        if (r.status === 200) {
+          lastPhase = (JSON.parse(r.text) as { phase?: string }).phase ?? "";
+          return lastPhase === "booted";
+        }
+        lastPhase = "no record yet";
+        return false;
+      }, 90000);
+      console.log(`[test] the worker booted (last phase: ${lastPhase})`);
+      // The warm-up render: the tree's first documented page, rendered
+      // in the worker over the seeded filesystem and stored for the
+      // harness (PLAN.md).
+      await waitFor("the worker's render stored", async () => {
+        const r = await getBody(`${url}client-render/${encodeURIComponent("P::Wheel")}`);
+        return r.status === 200;
+      }, 60000);
+      const client = JSON.parse(
+        (await getBody(`${url}client-render/${encodeURIComponent("P::Wheel")}`)).text,
+      );
+      assert.strictEqual(client.status, "ok", "the worker's render succeeded");
+      console.log(`[test] the worker booted in ${client.bootMs}ms and rendered in ${client.renderMs}ms`);
+      assert.ok(Array.isArray(client.records) && client.records.length > 0,
+        "the worker's records rode the stored document");
+      // The parity: the worker's page is the page endpoint's, exactly —
+      // the two boots run the same Core over the same model.
+      const server = await pageDoc(url, "P::Wheel");
+      assert.deepEqual(client.doc.page, server.page, "the browser's render is the server's");
+    } finally {
+      await cfg.update("clientRenderer", undefined, vscode.ConfigurationTarget.Workspace);
+      await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    }
+  });
 });

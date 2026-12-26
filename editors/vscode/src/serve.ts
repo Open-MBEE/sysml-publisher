@@ -44,10 +44,18 @@ export interface PreviewBridge {
   // warnings takes the body the shell posted (one page's macro
   // warnings, JSON) — the diagnostics' route for them (EX-3).
   warnings(body: string): void;
-  // engine answers the worker's manifest — the model files' and the
-  // plugins' workspace-relative paths — or undefined when the client
-  // renderer is not enabled.
-  engine(): { modelFiles: string[]; pluginFiles: string[] } | undefined;
+  // engine answers the worker's manifest (M2, PLAN.md) — the model
+  // dir and the plugins dir (the worker's settings), the model files'
+  // and the plugins' workspace-relative paths (the workspace seed),
+  // and the engine's Ruby sources' paths (the /app seed) — or
+  // undefined when the client renderer is not enabled.
+  engine(): {
+    modelDir: string;
+    macrosDir: string;
+    modelFiles: string[];
+    pluginFiles: string[];
+    engineFiles: string[];
+  } | undefined;
   // addresses are the proxies' targets: the SysML service's (the
   // worker's Connect calls ride /api/**) and the renderer bridge's
   // (dot and drawio ride /bridge/**), both plain http on localhost.
@@ -80,12 +88,14 @@ export function startServer(
   port: number,
   bridge?: PreviewBridge,
   mounts: Array<{ prefix: string; root: string }> = [],
-): Promise<Served> {
-  const root = path.resolve(siteDir);
+): Promise<Served> {  const root = path.resolve(siteDir);
+  // The longest prefix wins: a mount inside another's (the workspace's
+  // inside /engine/) is matched first, or the outer one 404s it (M2).
+  const sortedMounts = [...mounts].sort((a, b) => b.prefix.length - a.prefix.length);
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       try {
-        void answer(req, res, root, bridge, mounts);
+        void answer(req, res, root, bridge, sortedMounts);
       } catch {
         res.writeHead(500).end();
       }
@@ -120,11 +130,11 @@ async function answer(
     return;
   }
   if (bridge && url.pathname.startsWith("/api/")) {
-    await proxy(req, res, bridge.apiAddress());
+    await proxy(req, res, bridge.apiAddress(), "/api");
     return;
   }
   if (bridge && url.pathname.startsWith("/bridge/")) {
-    await proxy(req, res, bridge.rendererAddress());
+    await proxy(req, res, bridge.rendererAddress(), "/bridge");
     return;
   }
   if (bridge && url.pathname === "/warnings") {
@@ -303,28 +313,33 @@ function answerClientRender(
 }
 
 // proxy forwards the request to the service or the renderer bridge at
-// the address — the worker's Connect calls and program renders ride
-// the preview's own origin (M2, PLAN.md: the same-origin proxy that
-// replaces CORS and keeps the service's address private). Plain http,
-// not the host's fetch (the refused-connection lesson).
+// the address, the mount's prefix stripped from the path — the
+// worker's Connect calls and program renders ride the preview's own
+// origin (M2, PLAN.md: the same-origin proxy that replaces CORS and
+// keeps the service's address private). Plain http, not the host's
+// fetch (the refused-connection lesson).
 async function proxy(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   address: string | undefined,
+  prefix: string,
 ): Promise<void> {
   if (!address || req.method !== "POST") {
     res.writeHead(address ? 405 : 404).end();
     return;
   }
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const target = url.pathname.slice(prefix.length) + url.search;
   const chunks: Buffer[] = [];
   req.on("data", (c: Buffer) => chunks.push(c));
   req.on("end", () => {
     const body = Buffer.concat(chunks);
+    const [host, port] = address.split(":");
     const up = http.request(
       {
-        host: address.split(":")[0],
-        port: Number(address.split(":")[1]),
-        path: req.url,
+        host,
+        port: Number(port),
+        path: target,
         method: "POST",
         headers: {
           "content-type": req.headers["content-type"] ?? "application/json",

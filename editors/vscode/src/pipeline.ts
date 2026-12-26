@@ -248,6 +248,7 @@ export class PipelineManager implements vscode.Disposable {
         macrosDir,
         verbose: cfg.get<boolean>("verbose") ?? false,
         bridge: bridge.address,
+        clientRenderer: this.clientRenderer,
       });
       if (gen !== this.generation) {
         runtime.dispose();
@@ -607,42 +608,76 @@ export class PipelineManager implements vscode.Disposable {
     }
   }
 
-  // engineManifest is the worker's manifest (M2, PLAN.md): the model
-  // files' and the plugins' workspace-relative paths, the same walks
-  // the watcher snapshots — the client renderer enabled is what makes
-  // it exist.
+  // engineManifest is the worker's manifest (M2, PLAN.md): the
+  // settings the worker's ENV carries (the model dir and the plugins
+  // dir, workspace-relative), the model files' and the plugins'
+  // workspace-relative paths — the same walks the watcher snapshots —
+  // and the engine's Ruby sources' paths, the /app seed. The client
+  // renderer enabled is what makes it exist.
   private engineManifest(
     workspace: vscode.WorkspaceFolder,
     modelDir: string,
     macrosDir: string,
-  ): { modelFiles: string[]; pluginFiles: string[] } | undefined {
+  ):
+    | {
+        modelDir: string;
+        macrosDir: string;
+        modelFiles: string[];
+        pluginFiles: string[];
+        engineFiles: string[];
+      }
+    | undefined {
     if (this.clientRenderer !== "browser") {
       return undefined;
     }
     return {
+      modelDir,
+      macrosDir,
       modelFiles: [...this.snapshotModel(workspace, modelDir).keys()],
       pluginFiles: [...this.pluginPaths(workspace, macrosDir)],
+      engineFiles: this.engineFiles(),
     };
   }
 
-  // storeClientRender keeps the worker's own render of a page — the
-  // parity harness's input (M2) — the latest per page, and
-  // clientRendered hands it back. The client's records are NOT the
-  // manager's stream's: a client render is not a site event, and
-  // feeding it here would reload the panel the worker rides in — the
-  // boot loop. The store is the spike's surface, the parity test's
-  // input; the records vocabulary's client side is M3's.
+  // engineFiles is the bundled Ruby's files, the /app seed: everything
+  // under the extension's ruby/ but the wasm module and the built
+  // worker script — the lib's templates and data among them, which the
+  // lib reads at require time (the site's ERB templates, the icon
+  // fonts' ligature tables).
+  private engineFiles(): string[] {
+    const root = path.join(this.extensionPath, "ruby");
+    const out: string[] = [];
+    const walk = (dir: string): void => {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          walk(p);
+        } else if (e.name !== "ruby+stdlib.wasm" && e.name !== "client-engine.js") {
+          out.push(path.relative(root, p).split(path.sep).join("/"));
+        }
+      }
+    };
+    walk(root);
+    return out;
+  }
+
+  // storeClientRender keeps the worker's POST — the client's own
+  // renders (the parity harness's input) and the boot's phase records
+  // (the spike's window into the boot from outside) — the latest per
+  // key, and clientRendered hands a stored one back by key.
   private readonly clientRenders = new Map<string, string>();
 
   private storeClientRender(doc: unknown): void {
-    const d = doc as { status?: unknown; page?: { qualifiedName?: unknown; element?: unknown } };
-    if (d.status !== "ok") {
-      return;
-    }
-    const qn = typeof d.page?.qualifiedName === "string" ? d.page.qualifiedName :
-      typeof d.page?.element === "string" ? d.page.element : undefined;
-    if (qn) {
-      this.clientRenders.set(qn, JSON.stringify(d));
+    const d = doc as { element?: unknown };
+    const key = typeof d.element === "string" ? d.element : undefined;
+    if (key) {
+      this.clientRenders.set(key, JSON.stringify(doc));
     }
   }
 

@@ -382,7 +382,7 @@ module SysmlPublisher
     # written: every page path is the shell's, the bodies come from the
     # page endpoint, and mermaid.min.js is written when a page's render
     # asks for it (MC-25).
-    def dynamic_site(tree:, index:, assigned:, title:, base_url: "", model_hash:)
+    def dynamic_site(tree:, index:, assigned:, title:, base_url: "", model_hash:, client_renderer: "")
       title = title.empty? ? LandingTitle : title
       s = S.new
       payload = index_payload(tree:, index:, assigned:, title:, model_hash:)
@@ -392,7 +392,8 @@ module SysmlPublisher
         canonical_link: Layout.canonical(base_url, "").empty? ? "" :
                           "<link rel=\"canonical\" href=\"#{Layout.escape(Layout.canonical(base_url, ''))}\">\n",
         tree_data_json: JSON.generate(payload[:tree].map { |n| abs_node(n) }).gsub("<", '\u003c'),
-        model_hash: Layout.escape(model_hash.to_s)
+        model_hash: Layout.escape(model_hash.to_s),
+        client_renderer: Layout.escape(client_renderer)
       }
       s.files["index.html"] = ShellTemplate.result_with_hash(v: v)
       assets = File.expand_path("assets", __dir__)

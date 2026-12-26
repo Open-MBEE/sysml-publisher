@@ -47,7 +47,13 @@ describe("the preview server's routes", () => {
     warnings: (body) => {
       posted.push(body);
     },
-    engine: () => ({ modelFiles: ["model/p.sysml"], pluginFiles: [] }),
+    engine: () => ({
+      modelDir: "model",
+      macrosDir: "",
+      modelFiles: ["model/p.sysml"],
+      pluginFiles: [],
+      engineFiles: [],
+    }),
     apiAddress: () => "127.0.0.1:1",
     rendererAddress: () => "127.0.0.1:2",
     clientRender: (doc) => {
@@ -125,7 +131,13 @@ describe("the preview server's routes", () => {
   it("the worker's manifest answers when the client renderer is on (M2)", async () => {
     const r = await request(port, "/engine/manifest.json");
     assert.strictEqual(r.status, 200);
-    assert.deepEqual(JSON.parse(r.text), { modelFiles: ["model/p.sysml"], pluginFiles: [] });
+    assert.deepEqual(JSON.parse(r.text), {
+      modelDir: "model",
+      macrosDir: "",
+      modelFiles: ["model/p.sysml"],
+      pluginFiles: [],
+      engineFiles: [],
+    });
   });
 
   it("the engine's mounted files are served no-cache, traversal refused (M2)", async () => {

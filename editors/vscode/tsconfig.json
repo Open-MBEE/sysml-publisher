@@ -17,7 +17,8 @@
     "outDir": "out"
   },
   "include": [
-    "src",
-    "test"
+    "src/**/*.ts",
+    "src/**/*.mts",
+    "test/**/*.ts"
   ]
 }

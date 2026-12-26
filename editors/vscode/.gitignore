@@ -11,3 +11,6 @@ test-workspace/.vscode/
 ruby/ruby+stdlib.wasm
 ruby/gems/
 ruby/lib/
+# The client renderer's worker (M2, PLAN.md): built, not source.
+ruby/client-engine.js
+ruby/client-engine.js.map
