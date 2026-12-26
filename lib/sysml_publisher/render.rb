@@ -44,10 +44,25 @@ module SysmlPublisher
       end
     end
 
-    # Page is a page's title and converted representations: its own, then
-    # the inherited ones, nearest first (PG-7). An empty ancestor page
-    # (PG-6) has a title and no representations.
-    Page = Data.define(:title, :own, :inherited)
+    # PageResult is a page's rendering, the answer one page's rendering
+    # gives: the element the page is of (by id and qualified name), its
+    # title, and its converted representations — own, then the
+    # inherited ones (PG-7). This is the shape the dynamic preview's
+    # page endpoint answers and the B2 contract carries (PLAN.md);
+    # as_json is that contract's JSON, whose fields grow additively
+    # (the page's warnings join when the renderer reports them per
+    # page). The static site's Layout reads the same fields.
+    PageResult = Data.define(:element, :qualified_name, :title, :own, :inherited) do
+      def as_json
+        {
+          "element" => element,
+          "qualifiedName" => qualified_name,
+          "title" => { "html" => title.html, "text" => title.text },
+          "own" => own,
+          "inherited" => inherited
+        }
+      end
+    end
 
     # Result is a rendered page tree.
     class Result
@@ -55,7 +70,7 @@ module SysmlPublisher
 
       def initialize(tree)
         @tree = tree
-        @pages = {} # node => Page; the root (the landing page, PT-5) has none
+        @pages = {} # node => PageResult; the root (the landing page, PT-5) has none
         @warnings = [] # the macros' warnings, each once per page and macro
         @locations = {} # node => [file, line], where the page's first representation is (PT-7)
       end
@@ -155,7 +170,7 @@ module SysmlPublisher
       pages = options.pages || t
       res = Result.new(t)
       sources = Sources.new(t.model.files)
-      r = Renderer.new(t, pages, logger, sources)
+      r = PageRenderer.new(t, pages, logger, sources)
 
       # One warning per page and macro (MC-7): a macro written twice on a
       # page, or shown there by two representations, warns once; every
@@ -212,15 +227,17 @@ module SysmlPublisher
 
           logger.debug("page converted", element: n.qualified_name,
                        representations: n.own.length + n.inherited.length,
-                       duration: Renderer.duration(started))
+                       duration: PageRenderer.duration(started))
         end
         if options.page
           # The one page's title, from the index (PG-8): no sibling
           # group stands around it, so nothing to dedup against (PG-9).
           b = bodies[options.page]
           title = index.titles[options.page] || Title.plain("untitled-1")
-          res.pages[options.page] = Page.new(title:, own: b ? b.own : [],
-                                             inherited: b ? b.inherited : [])
+          res.pages[options.page] = PageResult.new(element: options.page.id,
+                                                   qualified_name: options.page.qualified_name,
+                                                   title:, own: b ? b.own : [],
+                                                   inherited: b ? b.inherited : [])
         else
           assign_titles(t.root, index, bodies, res.pages)
         end
@@ -255,7 +272,8 @@ module SysmlPublisher
           title = title.suffixed(i)
         end
         taken[title.text] = true
-        pages[c] = Page.new(title:, own: b ? b.own : [], inherited: b ? b.inherited : [])
+        pages[c] = PageResult.new(element: c.id, qualified_name: c.qualified_name,
+                                  title:, own: b ? b.own : [], inherited: b ? b.inherited : [])
         assign_titles(c, index, bodies, pages)
       end
     end
@@ -263,7 +281,7 @@ module SysmlPublisher
     # Renderer converts one page tree's bodies, one page at a time: the
     # titles come from the index, so a body converts knowing only
     # whether an earlier representation gave the page its title (PG-10).
-    class Renderer
+    class PageRenderer
       attr_reader :sources
       attr_accessor :registry, :current, :current_page
 
