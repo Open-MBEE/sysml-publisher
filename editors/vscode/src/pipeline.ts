@@ -812,6 +812,13 @@ export class PipelineManager implements vscode.Disposable {
   // line is one line of the engine's output: kept for a failure
   // message, parsed for records, and the run-shape records turned into
   // state and events — the same records a spawned run wrote to stderr.
+  // note is the panel's own act, reported (EX-8): one record in the
+  // stream's shape, so the records carry the webview's side — its
+  // boot, the iframe's load, its errors.
+  note(msg: string): void {
+    this.line(JSON.stringify({ level: "debug", time: now(), msg }));
+  }
+
   private line(line: string): void {
     this.lines.push(line);
     if (this.lines.length > LinesKept) {

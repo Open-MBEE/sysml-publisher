@@ -175,6 +175,9 @@ async function boot(): Promise<void> {
     throw new Error(`the index build answered ${built}`);
   }
   bootMs = Math.round(performance.now() - started);
+  // The boot's completion is a phase of its own, stored like the others
+  // — the harness's "booted" is the store's, not the page channel's.
+  await progress("booted", { bootMs });
   post({ type: "booted", bootMs });
 }
 

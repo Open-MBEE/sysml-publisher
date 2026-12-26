@@ -15,6 +15,15 @@ export class PreviewPanel {
   private panel?: vscode.WebviewPanel;
   private baseUrl?: string;
   private currentHref = "";
+  private readonly onNote?: (msg: string) => void;
+
+  // onNote is the panel's voice (EX-8): the webview's own acts — its
+  // boot, the iframe's load — reported through the manager's record
+  // stream, so the client renderer's failures have a channel the
+  // records carry (a webview whose console is invisible otherwise).
+  constructor(onNote?: (msg: string) => void) {
+    this.onNote = onNote;
+  }
 
   // show opens (or reveals) the panel on a base URL, at the landing
   // page unless a navigation follows.
@@ -103,8 +112,33 @@ export class PreviewPanel {
 <style>html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
 iframe { width: 100%; height: 100%; border: 0; display: block; }</style>
 </head>
-<body><iframe src="${escapeAttr(src)}"></iframe></body>
+<body><iframe id="frame" src="${escapeAttr(src)}"></iframe>
+<script>
+  // The panel's voice (EX-8): its own acts and the iframe's load state
+  // ride postMessage — the one channel a webview's CSP cannot take —
+  // and the extension logs them, so a client renderer that fails has
+  // its layer named in the records.
+  try {
+    const vscode = acquireVsCodeApi();
+    const send = (m) => { try { vscode.postMessage({ sysmlPanel: String(m) }); } catch (e) {} };
+    send("webview booted");
+    const f = document.getElementById("frame");
+    f.addEventListener("load", () => send("iframe loaded: " + f.src.slice(0, 100)));
+    f.addEventListener("error", () => send("iframe error: " + f.src.slice(0, 100)));
+    window.addEventListener("error", (e) => send("webview error: " + (e.message || e.error)));
+    window.addEventListener("unhandledrejection", (e) => send("webview rejection: " + String(e.reason)));
+  } catch (e) {
+    // acquireVsCodeApi outside a webview: silent
+  }
+</script>
+</body>
 </html>`;
+    panel.webview.onDidReceiveMessage((m: { sysmlPanel?: unknown }) => {
+      const note = (m as { sysmlPanel?: unknown }).sysmlPanel;
+      if (typeof note === "string") {
+        this.onNote?.(note);
+      }
+    });
   }
 }
 

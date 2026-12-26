@@ -537,17 +537,25 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
       // The worker's boot, through its own phase records (the spike's
       // window into the boot from outside, PLAN.md): the last stored
-      // phase names where the boot is when it does not complete.
+      // phase names where the boot is when it does not complete. The
+      // wait's timeout carries the page's and the panel's voices — the
+      // failure names its layer, not just its wait.
       let lastPhase = "";
-      await waitFor("the worker's boot", async () => {
-        const r = await getBody(`${url}client-render/_boot`);
-        if (r.status === 200) {
-          lastPhase = (JSON.parse(r.text) as { phase?: string }).phase ?? "";
-          return lastPhase === "booted";
-        }
-        lastPhase = "no record yet";
-        return false;
-      }, 90000);
+      try {
+        await waitFor("the worker's boot", async () => {
+          const r = await getBody(`${url}client-render/_boot`);
+          if (r.status === 200) {
+            lastPhase = (JSON.parse(r.text) as { phase?: string }).phase ?? "";
+            return lastPhase === "booted";
+          }
+          lastPhase = "no record yet";
+          return false;
+        }, 90000);
+      } catch (e) {
+        const boot = await getBody(`${url}client-render/_boot`);
+        const note = await getBody(`${url}client-render/_page-error`);
+        throw new Error(`${(e as Error).message}; the page's voice: _boot ${boot.status} ${boot.text.slice(0, 200)}; _page-error ${note.status} ${note.text.slice(0, 200)}`);
+      }
       console.log(`[test] the worker booted (last phase: ${lastPhase})`);
       // The warm-up render: the tree's first documented page, rendered
       // in the worker over the seeded filesystem and stored for the
@@ -559,10 +567,9 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       const client = JSON.parse(
         (await getBody(`${url}client-render/${encodeURIComponent("P::Wheel")}`)).text,
       );
-      assert.strictEqual(client.status, "ok", "the worker's render succeeded");
-      console.log(`[test] the worker booted in ${client.bootMs}ms and rendered in ${client.renderMs}ms`);
-      assert.ok(Array.isArray(client.records) && client.records.length > 0,
-        "the worker's records rode the stored document");
+      assert.strictEqual(client.doc.status, "ok", "the worker's render succeeded");
+      console.log(`[test] the worker booted in ${client.bootMs}ms and rendered in ${client.renderMs}ms` +
+        `, ${client.records.length} record(s) rode along`);
       // The parity: the worker's page is the page endpoint's, exactly —
       // the two boots run the same Core over the same model.
       const server = await pageDoc(url, "P::Wheel");

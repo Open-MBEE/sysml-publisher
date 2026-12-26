@@ -35,6 +35,25 @@
 <div class="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize the sidebar" title="Drag to resize the sidebar; double-click to restore"></div>
 </div>
 <footer class="copyright">© 2026 Petr Mukhachev</footer>
+<script>
+// The page's voice (PLAN.md): a page-level error reaches the preview's
+// store, so the client renderer's failures name their layer — the
+// endpoint the diagnostics read is the same one the harness polls.
+window.addEventListener("error", function (e) {
+  try {
+    fetch("/client-render/_page-error", { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ element: "_page-error", message: String(e.message || e.error) }) });
+  } catch (err) {}
+});
+window.addEventListener("unhandledrejection", function (e) {
+  try {
+    fetch("/client-render/_page-error", { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ element: "_page-error", message: "rejection: " + String(e.reason) }) });
+  } catch (err) {}
+});
+</script>
 </body>
 </html>
 <%# Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0 %>
