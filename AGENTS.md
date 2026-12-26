@@ -334,16 +334,15 @@ take the same converted pages: `render.rb` converts and titles,
   `dot` (MC-21).
 - **The index first** (`Index.build(t, reg, sources, context:)`): every
   page's title, the position of the representation that gave it, and
-  the page's model location (PT-7) — read from each representation by a
-  full Asciidoctor parse whose body is never converted, so the body's
-  macros never run (block macros are convert-time) while the title's
-  own inline macros do, on the page's element (the titles fixture's
-  `= Element: sysml-name:[]` resolves to the page's element, MC-3). A
-  header-only parse does not serve this — the doctitle's substitutions
-  are lazy, and only a fully parsed document substitutes the title's
-  macros. The index is what the dynamic preview builds at its start
-  (PLAN.md); measured on the UAV model (75 pages), it builds in ~143 ms,
-  3% of the ~4.7 s full render.
+  the page's model location (PT-7) — read from each representation by
+  a header-only Asciidoctor parse: the body is never parsed, so the
+  body's macros never run, while the title's own inline macros do —
+  the doctitle's substitutions are lazy, they run when the title is
+  read, under the registry the load carries — on the page's element
+  (the titles fixture's `= Element: sysml-name:[]` resolves to the
+  page's element, MC-3). The index is what the dynamic preview builds
+  at its start (PLAN.md); measured on the UAV model (75 pages), it
+  builds in ~143 ms, 3% of the ~4.7 s full render.
 - **The bodies** (`PageRenderer`, one page at a time): each page
   converts each of its representations with the document attribute
   `sysml-element` set to the page's element id (`Macros::AttrElement`;

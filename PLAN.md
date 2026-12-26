@@ -583,21 +583,26 @@ output is unchanged: the golden copies held through every step, and
 the regenerated docs/example differs only in the manifest's
 timestamp. Lessons pinned:
 
-- **A header-only Asciidoctor parse cannot read titles with macros.**
-  The doctitle's substitutions are lazy — they run when the title is
-  read — and only a document read through a full parse substitutes
-  the title's inline macros; a header-only parse leaves them literal
-  (the titles fixture's `= Element: sysml-name:[]` reads as the raw
-  macro text, which the golden test caught as the first red run of
-  this work). The index's title read is a full parse with the body
-  never converted: the body's macros never run (block macros are
-  convert-time — proven, not assumed), and the title's own do.
+- **The title read is a header-only parse — the plan first bet
+  against it, wrongly.** The doctitle's substitutions are lazy: they
+  run when the title is read, under whatever registry the load
+  carried, so a header-only parse reads the same title a full one
+  does — the title's inline macros included. The first red run of
+  this work was misread as the header-only parse's fault (commit
+  0ce47fa's message repeats that misreading; the parse never
+  changed), and a probe after the green run corrected it: full parse
+  and header-only answer the same doctitle. The header-only parse
+  still wins: the body is never parsed (its blocks are none — and
+  block macros are convert-time besides), so the body's macros never
+  run at index time.
 - **`Macros.register` returns the Macros::Registry wrapper, not the
-  Asciidoctor registry.** The wrapper is not an extension registry;
-  handing it to Asciidoctor silences the macros while the formatting
-  substitutions keep working — titles with macros go out literal, a
-  failure only the fixtures' exact titles caught. The index takes
-  `reg`, the Asciidoctor registry, like the page renderer does.
+  Asciidoctor registry** — the real red run. The wrapper is not an
+  extension registry; handing it to Asciidoctor registers nothing,
+  and the formatting substitutions keep working while the macros stay
+  literal (the titles fixture's `= Element: sysml-name:[]` went out
+  raw) — a failure only the fixtures' exact titles and the golden
+  copies caught. The index takes `reg`, the Asciidoctor registry,
+  like the page renderer does.
 - **The golden test was the safety net the discipline promised.** The
   first red run of the migration was found by it (the raw titles
   above), not by hand; the byte-for-byte site pins are why this split
