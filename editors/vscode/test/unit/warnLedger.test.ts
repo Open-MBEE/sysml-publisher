@@ -46,8 +46,51 @@ describe("WarnLedger", () => {
     assert.deepEqual(l.warnings, [macroWarning("M::b", "sysml-fig", "n.sysml:8")]);
   });
 
-  it("a page publish replaces the model's warnings wholesale (the model is parsed whole)", () => {
+  it("an index build replaces the model's warnings and clears the pages' (PLAN.md)", () => {
     const l = new WarnLedger();
+    l.observe(macroWarning("M::a", "sysml-value", "m.sysml:3"));
+    l.observe(modelWarning("m.sysml:5:2: warning: old"));
+    assert.deepEqual(l.observe(rec("site published", { pages: 9 })), { kind: "full" });
+    // The index build's own: the model parsed whole (its warnings — the
+    // title macros' among them — replace), while the pages' macro
+    // warnings are not this build's: the bodies render on demand.
+    l.observe(modelWarning("m.sysml:7:2: warning: new"));
+    l.observe(macroWarning("M::a", "sysml-name", "m.sysml:9"));
+    assert.deepEqual(l.observe(rec("index built", { pages: 9 })), { kind: "full" });
+    assert.deepEqual(
+      l.warnings.filter((r) => r.msg === "model warning"),
+      [modelWarning("m.sysml:7:2: warning: new")],
+    );
+    assert.deepEqual(l.warnings.filter((r) => r.macro !== undefined), []);
+  });
+
+  it("a page rendered on demand replaces its page's warnings and keeps the model's (PLAN.md)", () => {
+    const l = new WarnLedger();
+    l.observe(modelWarning("m.sysml:5:2: warning: loose"));
+    assert.deepEqual(l.observe(rec("index built", { pages: 9 })), { kind: "full" });
+    l.observe(macroWarning("M::a", "sysml-value", "m.sysml:3"));
+    // The posted batch is the page's truth (EX-3's second source): the
+    // page's stale warnings replaced by what its render carried.
+    assert.deepEqual(l.observe(rec("page warnings posted", { page: "M::a" })), {
+      kind: "page",
+      page: "M::a",
+    });
+    assert.deepEqual(l.warnings, [
+      modelWarning("m.sysml:5:2: warning: loose"),
+      macroWarning("M::a", "sysml-value", "m.sysml:3"),
+    ]);
+    // The render's own record decides first when the page is rendered
+    // again — the page's stale warnings gone before the posted batch
+    // confirms the fresh ones. The model's warnings stay: a page render
+    // parses nothing.
+    assert.deepEqual(l.observe(rec("page rendered", { page: "M::a", element: "M::a" })), {
+      kind: "page",
+      page: "M::a",
+    });
+    assert.deepEqual(l.warnings, [modelWarning("m.sysml:5:2: warning: loose")]);
+  });
+
+  it("a page publish replaces the model's warnings wholesale (the model is parsed whole)", () => {    const l = new WarnLedger();
     l.observe(modelWarning("m.sysml:5:2: warning: old"));
     assert.deepEqual(l.observe(rec("site published", { pages: 9 })), { kind: "full" });
     l.observe(modelWarning("m.sysml:7:2: warning: new"));

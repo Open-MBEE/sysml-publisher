@@ -109,6 +109,49 @@ async function probe(url: string): Promise<number | "refused"> {
   });
 }
 
+// getBody answers the body a GET of url carries, with its status.
+// Plain http, like probe: the extension host's fetch is Electron's.
+function getBody(url: string): Promise<{ status: number | undefined; text: string }> {
+  return new Promise((resolve) => {
+    const req = http.get(url, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (c: string) => {
+        text += c;
+      });
+      res.once("end", () => resolve({ status: res.statusCode, text }));
+    });
+    req.once("error", () => resolve({ status: undefined, text: "" }));
+  });
+}
+
+// modelHash is the hash the served index carries (the versioning key
+// the page endpoint's staleness answers on, PLAN.md).
+function modelHash(): string {
+  return JSON.parse(fs.readFileSync(path.join(site(), "index.json"), "utf8")).modelHash;
+}
+
+// pageDoc is one page's render, fetched from the served endpoint — the
+// dynamic preview's pages are never written; their bodies answer here
+// (PLAN.md). The endpoint answers 404 while an index build is in
+// flight (the engine serves one call at a time), so the fetch polls,
+// re-reading the served hash each attempt — a rebuild's new hash is
+// the one a fresh shell would carry.
+async function pageDoc(url: string, element: string): Promise<any> {
+  const deadline = Date.now() + 60000;
+  let r = { status: undefined as number | undefined, text: "" };
+  for (;;) {
+    const target = `${url}page/${encodeURIComponent(element)}?v=${modelHash()}`;
+    r = await getBody(target);
+    if (r.status === 200 || Date.now() > deadline) {
+      break;
+    }
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  assert.strictEqual(r.status, 200, `the page endpoint answered ${r.status} for ${element}`);
+  return JSON.parse(r.text);
+}
+
 async function waitFor(what: string, ok: () => boolean | Promise<boolean>, ms = 180000): Promise<void> {
   const deadline = Date.now() + ms;
   while (!(await ok())) {
@@ -193,19 +236,32 @@ suite("SysML Preview over the real stack", () => {
       `the manifest locates a page in the workspace (${JSON.stringify(located)})`);
     console.log("[test] manifest ok");
 
-    // The site is served: the landing page and a page of it answer 200.
+    // The site is served: the landing page and a page path answer 200 —
+    // the shell, the pages never written (PLAN.md); the bodies are the
+    // page endpoint's.
     await waitFor("the served landing page", async () => (await probe(url)) === 200, 30000);
-    const pageUrl = `${url}${(m.pages[0] as { href: string }).href}`;
-    assert.strictEqual(await probe(pageUrl), 200, "a page of the site is served");
+    // The first documented page — the manifest's entries with a
+    // location are the documented ones (an empty ancestor has none,
+    // PT-7); the driver answers a pageless element `noPage` (CLI-13).
+    const first = (m.pages as Array<{ href: string; element: string; file?: string }>)
+      .find((p) => p.file !== undefined)!;
+    assert.strictEqual(await probe(`${url}${first.href}`), 200, "a page of the site is served (the shell)");
+    assert.ok(!fs.existsSync(path.join(site(), path.dirname(first.href))), "the pages are never written");
+    const doc = await pageDoc(url, first.element);
+    assert.strictEqual(doc.status, "ok");
+    assert.strictEqual(doc.page.qualifiedName, first.element);
+    assert.ok(Array.isArray(doc.page.own), "the page's own representations answered");
 
     // EX-9: the preview renders the views the service writes without a
-    // program. The mermaid renderer's pre is on the page, and the
-    // page's mermaid.js comes with the site to draw it.
-    const viewPage = path.join(site(), "P", "S", "index.html");
-    await waitFor("the mermaid view's page", () => fs.existsSync(viewPage), 30000);
-    const html = fs.readFileSync(viewPage, "utf8");
-    assert.ok(html.includes('<pre class="mermaid">'), "the mermaid rendering is a pre the page draws");
-    assert.ok(html.includes("assets/mermaid.min.js"), "the page loads the site's mermaid.js");
+    // program — on demand: the view page's render carries the mermaid
+    // pre, and mermaid.min.js comes with the site then, written when a
+    // page asked for it (MC-25).
+    await waitFor("the view page's mermaid", async () => {
+      const view = await pageDoc(url, "P::S");
+      return [...view.page.own, ...view.page.inherited].join("\n").includes('<pre class="mermaid">');
+    }, 30000);
+    assert.ok(fs.existsSync(path.join(site(), "assets", "mermaid.min.js")),
+      "the site has mermaid.js to draw with");
     console.log("[test] the mermaid view rendered");
 
     // EX-5: the service goes down with the preview — it is the
@@ -225,6 +281,9 @@ suite("SysML Preview over the real stack", () => {
     // its stdin and answers a fixed SVG, a drawio export that finds its
     // -o argument and writes a fixed SVG beside it. The settings name
     // them; the bridge the extension starts runs them (EX-10).
+    const cfg0 = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const port = cfg0.get<number>("port")!;
+    const url = `http://127.0.0.1:${port}/`;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sysml-stubs-"));
     const dot = path.join(dir, "dot");
     const drawio = path.join(dir, "drawio");
@@ -246,12 +305,13 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     try {
       await vscode.commands.executeCommand("sysml-preview.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
-      const viewPage = path.join(site(), "P", "S", "index.html");
-      await waitFor("the view page", () => fs.existsSync(viewPage), 30000);
-      const html = fs.readFileSync(viewPage, "utf8");
       // Each program rendering is an image whose SVG is the stub's: a
-      // data URI decoded back names the program that drew it. Without
-      // the bridge these were the placeholder and the source listing.
+      // data URI decoded back names the program that drew it. The
+      // renderings are the view page's on-demand answer (PLAN.md).
+      // Without the bridge these were the placeholder and the source
+      // listing.
+      const doc = await pageDoc(url, "P::S");
+      const html = [...doc.page.own, ...doc.page.inherited].join("\n");
       const images = [...html.matchAll(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/g)]
         .map((m) => Buffer.from(m[1], "base64").toString("utf8"));
       assert.ok(images.some((svg) => svg.includes("stub dot")), `the dot rendering is the bridge's dot's (${images.length} images)`);
@@ -327,9 +387,11 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     try {
       await vscode.commands.executeCommand("sysml-preview.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
-      const wheelPage = path.join(site(), "P", "Wheel", "index.html");
-      await waitFor("the plugin's macro on the Wheel page", () => {
-        return fs.existsSync(wheelPage) && fs.readFileSync(wheelPage, "utf8").includes("Hello from the plugin: P::Wheel");
+      // The plugin's macro renders on the Wheel page — the page
+      // endpoint's on-demand answer (PLAN.md).
+      await waitFor("the plugin's macro on the Wheel page", async () => {
+        const d = await pageDoc(url, "P::Wheel");
+        return JSON.stringify(d.page).includes("Hello from the plugin: P::Wheel");
       });
       const t1 = JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt;
       console.log("[test] the plugin's macro rendered");
@@ -349,19 +411,19 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       await waitFor("the site rebuilt after the plugin is fixed", () => {
         return JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt !== t1;
       }, 60000);
-      assert.ok(fs.readFileSync(wheelPage, "utf8").includes("Hello from the plugin: P::Wheel"),
+      const wheel = await pageDoc(url, "P::Wheel");
+      assert.ok(JSON.stringify(wheel.page).includes("Hello from the plugin: P::Wheel"),
         "the working plugin's macro is still on the page");
     } finally {
       fs.writeFileSync(model, original);
       fs.rmSync(macrosDir, { recursive: true, force: true });
     }
-    // The fixed workspace republishes clean.
-    await waitFor("the site following the fixed workspace", () => {
-      const m = fs.existsSync(manifest()) && JSON.parse(fs.readFileSync(manifest(), "utf8"));
-      return m && m.pages.every((p: { href: string }) => {
-        const html = fs.readFileSync(path.join(site(), p.href), "utf8");
-        return !html.includes("Hello from the plugin");
-      });
+    // The fixed workspace republishes clean: the model restored, the
+    // Wheel page's fresh render (the rebuild dropped the page caches)
+    // carries no plugin text.
+    await waitFor("the site following the fixed workspace", async () => {
+      const d = await pageDoc(url, "P::Wheel");
+      return !JSON.stringify(d.page).includes("Hello from the plugin");
     }, 120000);
   });
 
@@ -405,7 +467,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     }, 120000);
   });
 
-  test("Update Current Page publishes one page; the manifest stays complete (EX-11)", async function () {
+  test("Update Current Page renders one page on demand; the manifest stays complete (EX-11)", async function () {
     this.timeout(300000);
     const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
     const port = cfg.get<number>("port")!;
@@ -417,25 +479,22 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     const wheel = full.pages.find((p: { element: string }) => p.element === "P::Wheel");
     const other = full.pages.find((p: { element: string }) => p.element === "P::S");
     assert.ok(wheel && other, "the manifest describes the model's pages");
-    const wheelPage = path.join(site(), wheel.href);
-    const otherPage = path.join(site(), other.href);
-    await waitFor("both pages written", () => fs.existsSync(wheelPage) && fs.existsSync(otherPage), 30000);
-    const wheelMtime = fs.statSync(wheelPage).mtimeMs;
-    const otherMtime = fs.statSync(otherPage).mtimeMs;
+    const before = JSON.stringify((await pageDoc(url, "P::Wheel")).page);
 
     // The command acts on the active editor's document, through the
-    // manifest (the caret's page among the file's entries).
+    // manifest (the caret's page among the file's entries): the page
+    // rendered alone over the served index, its cached rendering
+    // dropped (PLAN.md).
     const doc = await vscode.workspace.openTextDocument(
       path.join(workspace().uri.fsPath, "model", "p.sysml"),
     );
     await vscode.window.showTextDocument(doc);
     await vscode.commands.executeCommand("sysml-preview.updateCurrentPage");
-    await waitFor("the page rewritten", () => fs.statSync(wheelPage).mtimeMs > wheelMtime, 120000);
-    console.log("[test] the page was rewritten");
-    // The one page alone: the other page's file was not rewritten.
-    assert.strictEqual(fs.statSync(otherPage).mtimeMs, otherMtime, "the other page was not rewritten");
-    // The manifest stays complete (EX-11): the entry refreshed in the
-    // pages the last full publish wrote, every page still described.
+    const after = JSON.stringify((await pageDoc(url, "P::Wheel")).page);
+    assert.strictEqual(after, before, "the same model renders the same page");
+    // The manifest stays complete (EX-11): one entry per page, a page
+    // render rewriting none of it (the pages are never written,
+    // PLAN.md).
     const m = JSON.parse(fs.readFileSync(manifest(), "utf8"));
     assert.deepEqual(
       m.pages.map((p: { element: string }) => p.element),
@@ -444,6 +503,14 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     );
     // The site stays served, the untouched page among it.
     assert.strictEqual(await probe(`${url}${other.href}`), 200, "the other page is served");
-    console.log("[test] the manifest stayed complete");
+    console.log("[test] the page was rendered on the command's word");
+
+    // A preview that is not running is started by the command (EX-11):
+    // its first build is the whole site, the way a start always is.
+    await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    await waitFor("the server closed", async () => (await probe(url)) === "refused", 30000);
+    await vscode.commands.executeCommand("sysml-preview.updateCurrentPage");
+    await waitFor("the preview the command started", async () => (await probe(url)) === 200, 60000);
+    console.log("[test] the command started a stopped preview");
   });
 });

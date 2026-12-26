@@ -440,7 +440,10 @@ module SysmlPreview
     started = started_at
     pg = SysmlPublisher::Render.page(ctx, node)
     cache[page] = pg.as_json
-    log("info", "page rendered", element: page, duration: duration(started))
+    # The figure pages' asset (MC-25): written when a page's render asks
+    # for it, once.
+    SysmlPublisher::Site.write_mermaid(SITE_DIR) if pg.needs_mermaid
+    log("info", "page rendered", page: page, element: page, duration: duration(started))
     JSON.generate(status: "ok", page: pg.as_json)
   rescue StandardError => e
     log("warn", "rendering failed; the served page stays", element: page, error: e.message)

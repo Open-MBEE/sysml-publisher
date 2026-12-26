@@ -120,9 +120,12 @@ module SysmlPublisher
           begin
             FileUtils.mkdir_p(parent)
             staging = Dir.mktmpdir(".sysml-publish-", parent)
-          rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::EXDEV
-            # A mount point's parent can be read-only (a container's /):
-            # writing beside the folder is impossible, so write in it.
+          rescue Errno::EACCES, Errno::EPERM, Errno::EROFS, Errno::EBUSY, Errno::EXDEV,
+                 Errno::ENOSYS
+            # A mount point's parent can be read-only (a container's /),
+            # and WASI's filesystem answers ENOSYS for what it does not
+            # implement: writing beside the folder is impossible, so
+            # write in it.
             write_in_place(abs, entries, merge: false)
             return
           end
@@ -159,7 +162,7 @@ module SysmlPublisher
         end
         FileUtils.rm_rf(backup)
         true
-      rescue Errno::EBUSY, Errno::EXDEV, Errno::EACCES, Errno::EPERM
+      rescue Errno::EBUSY, Errno::EXDEV, Errno::EACCES, Errno::EPERM, Errno::ENOSYS
         false
       end
 
@@ -387,7 +390,7 @@ module SysmlPublisher
       v = {
         site_title: Layout.escape(title),
         canonical_link: Layout.canonical(base_url, "").empty? ? "" :
-                          "<link rel=\"canonical\" href=\"#{escape(Layout.canonical(base_url, ''))}\">\n",
+                          "<link rel=\"canonical\" href=\"#{Layout.escape(Layout.canonical(base_url, ''))}\">\n",
         tree_data_json: JSON.generate(payload[:tree].map { |n| abs_node(n) }).gsub("<", '\u003c'),
         model_hash: Layout.escape(model_hash.to_s)
       }
@@ -432,6 +435,20 @@ module SysmlPublisher
       d[:href] = "/#{d[:href]}"
       d[:children] = n[:children].map { |c| abs_node(c) } if n[:children]
       d
+    end
+
+    # write_mermaid writes the mermaid asset beside the site's files, at
+    # dir/assets — what the dynamic preview's page render does when a
+    # page asks for it (MC-25): the asset ships when a page shows a
+    # figure, which the static layout knows at build time and the
+    # dynamic one when the page's render answers. Once, whatever pages
+    # ask after.
+    def write_mermaid(dir)
+      p = File.join(dir, "assets", "mermaid.min.js")
+      return if File.file?(p)
+
+      FileUtils.mkdir_p(File.dirname(p), mode: 0o755)
+      File.write(p, File.read(File.expand_path("assets/mermaid.min.js", __dir__)), mode: "wb")
     end
 
     # Layout writes the pages of a rendered tree.

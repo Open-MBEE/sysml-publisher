@@ -201,7 +201,10 @@ export class PipelineManager implements vscode.Disposable {
     let server: Served;
     const serverStarted = Date.now();
     try {
-      server = await startServer(siteDir, port);
+      server = await startServer(siteDir, port, {
+        page: (qn, v) => this.pageJson(qn, v),
+        warnings: (body) => this.postedWarnings(body),
+      });
       // The server's start joins the stream (EX-8, DEBUG): the start's
       // steps are measured where they happen.
       this.emit("debug", "server started", { duration: `${Date.now() - serverStarted}ms` });
@@ -246,16 +249,16 @@ export class PipelineManager implements vscode.Disposable {
       return;
     }
 
-    // The first publish decides whether the preview serves at all
-    // (CLI-11's rule: only the first publish can fail the run).
-    // The watcher's baseline is the state this publish reads, taken
-    // before it runs: a file that appears afterwards — during the
-    // publish or right after it — is a change the watcher reports,
-    // not one a later snapshot absorbs.
+    // The first build decides whether the preview serves at all
+    // (CLI-11's rule: only the first build can fail the run). The
+    // watcher's baseline is the state this build reads, taken before it
+    // runs: a file that appears afterwards — during the build or right
+    // after it — is a change the watcher reports, not one a later
+    // snapshot absorbs.
     this.lastSnapshot = this.snapshotModel(workspace, modelDir);
     this.snapshotPlugins(workspace, macrosDir, this.lastSnapshot);
     this.attempts = 1;
-    const ok = await this.runPublish(1, false);
+    const ok = await this.runIndex(1, false);
     if (gen !== this.generation) {
       return;
     }
@@ -265,9 +268,9 @@ export class PipelineManager implements vscode.Disposable {
     }
 
     // The model watcher: every WatchEveryMs, the model files' snapshot;
-    // a change republishes, the published site staying until a publish
-    // replaces it (CLI-11). The plugins (EX-7) are watched with the
-    // model: a change to them republishes the same way.
+    // a change rebuilds the index, the served shell staying until a
+    // build replaces it (CLI-11). The plugins (EX-7) are watched with
+    // the model: a change to them rebuilds the same way.
     this.watch = setInterval(
       () => void this.watchTick(workspace, modelDir, macrosDir),
       WatchEveryMs,
@@ -353,16 +356,15 @@ export class PipelineManager implements vscode.Disposable {
     await this.start(workspace);
   }
 
-  // publishPage is the update command's publish (EX-11): one page —
+  // publishPage is the update command's render (EX-11): one page —
   // the qualified name the manifest resolved for the active document —
-  // generated alone, merge-written into the marked site folder, the
-  // manifest rewritten complete by the driver. It answers whether the
-  // publish ran and succeeded.
+  // rendered alone over the served index, its cached rendering dropped.
+  // It answers whether the render ran and succeeded.
   async publishPage(page: string): Promise<boolean> {
     if (!this.runtime) {
       return false;
     }
-    return this.runPublish(++this.attempts, false, page);
+    return this.runPage(page, true);
   }
 
   dispose(): void {
@@ -421,34 +423,33 @@ export class PipelineManager implements vscode.Disposable {
       return;
     }
     this.setState("starting");
-    await this.runPublish(++this.attempts, true);
+    await this.runIndex(++this.attempts, true);
     if (!this.stopping) {
-      // The failed republish keeps the published site and the preview
+      // The failed rebuild keeps the served index and the preview
       // serving (CLI-11); the records carry the errors.
       this.setState("serving");
     }
   }
 
-  // runPublish is one publish; reentrancy is guarded, a request that
-  // arrives mid-publish runs after with its own kind remembered. auto
-  // marks a watcher-triggered republish (the only kind the engine may
-  // skip, EX-6); page (EX-11) is the one page an update-command publish
-  // generates. It answers whether the publish ran and succeeded — a
-  // skip ("unchanged") answers true, having been neither.
-  private async runPublish(n: number, auto: boolean, page?: string): Promise<boolean> {
+  // runIndex is one index build (PLAN.md); reentrancy is guarded, a
+  // request that arrives mid-build runs after with its own kind
+  // remembered. auto marks a watcher-triggered rebuild (the only kind
+  // the engine may skip, EX-6). It answers whether the build ran and
+  // succeeded — a skip ("unchanged") answers true, having been neither.
+  private async runIndex(n: number, auto: boolean): Promise<boolean> {
     const runtime = this.runtime;
     if (!runtime) {
       return false;
     }
-    // The service is reached again before every republish, with plain
-    // http (the preflight's reason): the extension's own service that
-    // died between publishes fails the attempt as a report, not a
-    // crash — with the service's last words beside it (EX-8).
+    // The service is reached before every rebuild, with plain http (the
+    // preflight's reason): the extension's own service that died between
+    // builds fails the attempt as a report, not a crash — with the
+    // service's last words beside it (EX-8).
     if (n > 1 && !(await serviceAnswers(this.api))) {
       const tail = this.service?.logTail() ?? "";
       this.line(JSON.stringify({
-        level: "warn", time: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
-        msg: "republishing failed; the published site stays (CLI-11)",
+        level: "warn", time: now(),
+        msg: "republishing failed; the served index stays (CLI-11)",
         error: `the SysML service at ${this.api} answers nothing` +
           (tail ? `: ${tail}` : "; restart the preview to start it again"),
       }));
@@ -456,17 +457,17 @@ export class PipelineManager implements vscode.Disposable {
       return false;
     }
     if (this.publishing) {
-      this.pendingPublish = { auto, page };
+      this.pendingPublish = { auto, page: undefined };
       return !this.stopping; // the pending one will report
     }
     this.publishing = true;
     try {
-      const answer = await runtime.publish(n, auto, page);
+      const answer = await runtime.index(n, auto);
       runtime.pump((chunk) => this.chunk(chunk)); // the records, promptly
       if (answer === "unchanged") {
         // A watcher tick the engine found content-identical (EX-6):
-        // nothing was dialed, nothing written — not a publish, not a
-        // failure; the site and the state are exactly as they were.
+        // nothing was dialed, nothing written — not a build, not a
+        // failure; the shell and the state are exactly as they were.
         this.unchangedPublishes++;
         return true;
       }
@@ -485,13 +486,103 @@ export class PipelineManager implements vscode.Disposable {
       if (this.pendingPublish && !this.stopping) {
         const req = this.pendingPublish;
         this.pendingPublish = undefined;
-        void this.runPublish(++this.attempts, req.auto, req.page).then((ok) => {
-          if (!this.stopping) {
-            this.setState("serving");
-          }
-          void ok;
-        });
+        void (req.page ? this.runPage(req.page, true) : this.runIndex(++this.attempts, req.auto))
+          .then((ok) => {
+            if (!this.stopping) {
+              this.setState("serving");
+            }
+            void ok;
+          });
       }
+    }
+  }
+
+  // runPage is one on-demand page render — the update command's (EX-11):
+  // the page rendered alone over the served index, force dropping its
+  // cached rendering. It answers whether the render succeeded.
+  private async runPage(qn: string, force: boolean): Promise<boolean> {
+    const runtime = this.runtime;
+    if (!runtime) {
+      return false;
+    }
+    if (this.publishing) {
+      this.pendingPublish = { auto: false, page: qn };
+      return !this.stopping;
+    }
+    this.publishing = true;
+    try {
+      const doc = await runtime.page(qn, undefined, force);
+      runtime.pump((chunk) => this.chunk(chunk)); // the records, promptly
+      let status = "failed";
+      try {
+        status = JSON.parse(doc).status;
+      } catch {
+        // not the driver's document: failed
+      }
+      if (status === "ok") {
+        this.publishes++;
+      } else {
+        this.failedPublishes++;
+      }
+      return status === "ok";
+    } catch (e) {
+      this.failedPublishes++;
+      this.fail(`publishing failed: ${message(e)}`);
+      return false;
+    } finally {
+      this.publishing = false;
+    }
+  }
+
+  // pageJson is the page endpoint's answer (PLAN.md): the driver's own
+  // JSON document for the qualified name, or undefined when nothing
+  // serves (the endpoint 404s) or a build is in flight (the engine
+  // serves one call at a time; the asking shell shows its not-found
+  // face and tries again on the next navigation). A real render's
+  // records join the stream here, promptly.
+  private async pageJson(qn: string, v: string | undefined): Promise<string | undefined> {
+    const runtime = this.runtime;
+    if (!runtime || this.publishing) {
+      return undefined;
+    }
+    const doc = await runtime.page(qn, v, false);
+    runtime.pump((chunk) => this.chunk(chunk));
+    return doc;
+  }
+
+  // postedWarnings is the shell's POST (one page's macro warnings, the
+  // render's own — PLAN.md): the records join the stream in the CLI's
+  // shape, and the marker record gives the ledger its page verdict —
+  // the page's shown warnings replaced by the batch, the way a page
+  // publish's are (EX-3, EX-11). A body the shell did not write is
+  // dropped.
+  private postedWarnings(body: string): void {
+    let parsed: {
+      warnings?: Array<{ page?: unknown; macro?: unknown; message?: unknown; location?: unknown }>;
+    };
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return;
+    }
+    const ws = parsed.warnings;
+    if (!Array.isArray(ws) || ws.length === 0) {
+      return;
+    }
+    let page: string | undefined;
+    for (const w of ws) {
+      if (typeof w.page !== "string" || typeof w.macro !== "string") {
+        continue;
+      }
+      page ??= w.page;
+      this.line(JSON.stringify({
+        level: "warn", time: now(),
+        msg: String(w.message ?? ""),
+        page: w.page, macro: w.macro, location: String(w.location ?? ""),
+      }));
+    }
+    if (page !== undefined) {
+      this.line(JSON.stringify({ level: "info", time: now(), msg: "page warnings posted", page }));
     }
   }
 
@@ -619,7 +710,7 @@ export class PipelineManager implements vscode.Disposable {
     if (!r) {
       return;
     }
-    const p = this.progress.observe(r);
+    const p = r.msg === "page converted" ? this.progress.observe(r) : undefined;
     if (p) {
       for (const l of this.listeners) {
         l.onProgress?.(p.done, p.total);
@@ -628,7 +719,13 @@ export class PipelineManager implements vscode.Disposable {
     if (r.msg === "preview served" && typeof r.address === "string") {
       this.address = r.address;
       this.setState("serving");
-    } else if (r.msg === "site published" || r.msg === "site republished") {
+    } else if (r.msg === "site published" || r.msg === "site republished" ||
+               r.msg === "index built" || r.msg === "index rebuilt" ||
+               (r.msg === "page rendered" && typeof r.page === "string")) {
+      // The served site changed: the index build's (the shell and the
+      // manifest as they now are), or one page's render (the update
+      // command's, EX-11 — the shell refetches it). The panel shows the
+      // site as it now is (EX-2).
       for (const l of this.listeners) {
         l.onPublished?.();
       }
@@ -688,4 +785,10 @@ function serviceAnswers(api: string): Promise<boolean> {
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+// now is the record's time, the ISO instant the CLI's JSON formatter
+// writes (CLI-6): the extension's own records take the same shape.
+function now(): string {
+  return new Date().toISOString().replace(/\.\d+Z$/, "Z");
 }

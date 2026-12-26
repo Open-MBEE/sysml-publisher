@@ -184,6 +184,35 @@ module SysmlPublisher
       assert_equal "ok", page("T::u", v: SysmlPreview::STATE[:hash]).fetch("status")
     end
 
+    # MC-25: the figure pages' asset is written when a page's render
+    # asks for it, once — the titles fixture shows no figure, and the
+    # mermaid.min.js is not among the site's files until one does.
+    def test_the_mermaid_asset_is_written_when_a_page_asks
+      assert_equal "ok", build(1)
+      refute File.file?(File.join(self.class.site, "assets", "mermaid.min.js")),
+             "no figure, no mermaid"
+      # a figure page: the fixture's model gains one through the
+      # metadata's own? No — the figs fixture is a different model; the
+      # driver's model folder is the driver's to change.
+      FileUtils.cp(File.join(FIXTURES, "figs", "figs.sysml"), self.class.model)
+      assert_equal "ok", build(2, false)
+      answer = nil
+      Dir.children(self.class.model).each do |f|
+        next unless File.basename(f, ".sysml") == "figs"
+
+        # the figs fixture's figure page's qualified name, resolved from
+        # the payload rather than assumed
+        payload = JSON.parse(File.read(File.join(self.class.site, "index.json")))
+        figure = payload["tree"].flat_map do |n|
+          [n, *(n["children"] || [])]
+        end.find { |n| n["own"].any? { |r| r["body"].include?("sysml-fig") } }
+        answer = page(figure["element"]) if figure
+      end
+      assert_equal "ok", answer.fetch("status"), "the figure page rendered"
+      assert File.file?(File.join(self.class.site, "assets", "mermaid.min.js")),
+             "the figure page's render wrote the asset"
+    end
+
     # CLI-11: a failed rebuild keeps the last good index — the site's
     # files as they were, and the served pages still rendering (the
     # model of the last good build stays open).

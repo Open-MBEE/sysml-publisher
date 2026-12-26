@@ -61,6 +61,29 @@ export class WarnLedger {
       this.resetAttempt();
       return { kind: "full" };
     }
+    if (r.msg === "index built" || r.msg === "index rebuilt") {
+      // The dynamic preview's index build (PLAN.md): the model parsed
+      // whole, so its warnings replace — the index's own among them
+      // (the title macros', MC-19). The pages' macro warnings are not
+      // this build's: the bodies render on demand, each page's own
+      // arriving with its render (the posted ones, EX-3's two sources).
+      this.model = this.attemptModel;
+      this.pages = new Map();
+      this.resetAttempt();
+      return { kind: "full" };
+    }
+    if ((r.msg === "page rendered" || r.msg === "page warnings posted") &&
+        typeof r.page === "string") {
+      // A page rendered on demand, and the batch the shell posted for
+      // it (PLAN.md): the page's shown macro warnings replaced by what
+      // this render carried — a render clears the page's stale ones
+      // before its posted batch confirms them. The model's warnings
+      // are the index build's own and stay: a page render parses
+      // nothing (EX-3's two sources).
+      this.pages.set(r.page, this.attemptPages.get(r.page) ?? []);
+      this.resetAttempt();
+      return { kind: "page", page: r.page };
+    }
     if (r.msg.startsWith("publishing failed") || r.msg.startsWith("republishing failed")) {
       // The failed republish keeps the last good publish's warnings
       // (CLI-11); its model errors are what finalize shows. The

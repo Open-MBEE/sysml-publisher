@@ -38,6 +38,19 @@ export interface RubyRuntime {
   // republish — the only kind a skip applies to; page (EX-11) is the
   // qualified name of the one page an update-command publish generates.
   publish(n: number, auto: boolean, page?: string): Promise<"ok" | "unchanged" | "failed">;
+  // index runs the dynamic preview's index build (PLAN.md): the model
+  // parsed, the tree built whole, the index and the payload read, the
+  // shell and the site's files written — the pages never. The same
+  // answers publish gives, the same skip rules (EX-6: auto only, the
+  // watched contents as the last attempt saw them).
+  index(n: number, auto: boolean): Promise<"ok" | "unchanged" | "failed">;
+  // page renders one page on demand (PLAN.md): the driver's own JSON
+  // document the page endpoint answers — {"status":"ok","page":...},
+  // "stale", "noPage", or "failed" with its error. force (the update
+  // command, EX-11) drops the page's cached rendering first. The
+  // document is returned as the driver wrote it, for the endpoint to
+  // answer verbatim.
+  page(qn: string, v: string | undefined, force: boolean): Promise<string>;
   // pump hands the records written since the last pump to onChunk and
   // answers nothing; the manager polls it with the watcher.
   pump(onChunk: (text: string) => void): void;
@@ -92,6 +105,21 @@ export async function startRuby(extensionPath: string, settings: EngineSettings)
       const result = await vm.evalAsync(`SysmlPreview.publish(${n}, ${auto ? "true" : "false"}, ${name})`);
       const answer = result.toString();
       return answer === "unchanged" ? "unchanged" : answer === "ok" ? "ok" : "failed";
+    },
+    async index(n: number, auto: boolean): Promise<"ok" | "unchanged" | "failed"> {
+      const result = await vm.evalAsync(`SysmlPreview.build_index(${n}, ${auto ? "true" : "false"})`);
+      const answer = result.toString();
+      return answer === "unchanged" ? "unchanged" : answer === "ok" ? "ok" : "failed";
+    },
+    async page(qn: string, v: string | undefined, force: boolean): Promise<string> {
+      // The qualified name and the hash are model text (quoted SysML
+      // names carry single quotes): Ruby string literals, escaped.
+      const name = `'${qn.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+      const version = v === undefined ? "nil" : `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+      const result = await vm.evalAsync(
+        `SysmlPreview.render_page(${name}, v: ${version}, force: ${force ? "true" : "false"})`,
+      );
+      return result.toString();
     },
     pump(onChunk: (text: string) => void): void {
       try {
