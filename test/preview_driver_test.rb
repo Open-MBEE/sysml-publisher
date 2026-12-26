@@ -50,6 +50,10 @@ module SysmlPublisher
       reset_state
       fresh_model
       fresh_site
+      # The extension host's boot: a previous test's browser boot (M2's
+      # parity, write_site false) must not leak — Core is the module
+      # state both boots share.
+      host_boot
     end
 
     def teardown
@@ -102,6 +106,49 @@ module SysmlPublisher
     # the controller, the payload is index.json, the manifest is
     # site.json, the marker is there — and the pages are never written:
     # every page path is the shell's (PLAN.md).
+    # host_boot re-inits Core the extension host's boot does —
+    # write_site true — with the run's records capture as the logger's
+    # stdout, which Core.init takes at boot.
+    def host_boot
+      with_records_stdout do
+        SysmlPreview::Core.init(driver_env, write_site: true)
+      end
+    end
+
+    # browser_boot re-inits Core the worker's boot does — write_site
+    # false — with the run's records capture as the logger's stdout,
+    # which Core.init takes at boot.
+    def browser_boot
+      with_records_stdout do
+        SysmlPreview::Core.init(driver_env, write_site: false)
+      end
+    end
+
+    def with_records_stdout
+      orig = $stdout
+      $stdout = self.class.records
+      begin
+        yield
+      ensure
+        $stdout = orig
+      end
+    end
+
+    # driver_env is the settings hash the browser's boot init reads —
+    # the same values the extension host's ENV carries.
+    def driver_env
+      {
+        "SYSML_API" => Servicetest.api,
+        "SYSML_MODEL_DIR" => self.class.model,
+        "SYSML_SITE_DIR" => self.class.site,
+        "SYSML_TITLE" => "",
+        "SYSML_BASE_URL" => "",
+        "SYSML_PREVIEW_URL" => "",
+        "SYSML_MACROS_DIR" => "",
+        "SYSML_VERBOSE" => ""
+      }
+    end
+
     def test_the_index_build_writes_the_shell_and_not_the_pages
       assert_equal "ok", build(1)
       files = Dir.glob(File.join(self.class.site, "**", "*"), File::FNM_DOTMATCH)
@@ -182,6 +229,22 @@ module SysmlPublisher
       assert_equal "ok", build(1)
       assert_equal "stale", page("T::u", v: "old").fetch("status")
       assert_equal "ok", page("T::u", v: SysmlPreview::STATE[:hash]).fetch("status")
+    end
+
+    # PLAN.md's parity gate, the Ruby half: the browser's boot —
+    # write_site false, the same model and settings — renders the same
+    # page the site-writing boot's does. The two boots run the same
+    # Core; the deep equality is what the spike's browser run has to
+    # reproduce.
+    def test_the_browser_boot_renders_the_same_page
+      assert_equal "ok", build(1)
+      served = page("T::u")
+      served_doc = served.fetch("page")
+      browser_boot
+      assert_equal "ok", build(1)
+      browser = page("T::u")
+      assert_equal served.fetch("status"), browser.fetch("status")
+      assert_equal served_doc, browser.fetch("page")
     end
 
     # MC-25: the figure pages' asset is written when a page's render
