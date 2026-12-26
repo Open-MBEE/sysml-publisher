@@ -345,12 +345,17 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (planned, December 2026)
 
-Status: **M0 and M1 done** (December 2026). M0's five commits: the
+Status: **M0, M1 and M2 done** (December 2026). M0's five commits: the
 golden pins, the Index, the migration, the PageResult contract; M1's:
 the render context, the index payload, the dynamic mode's Ruby side
-and its extension side — the suite green through every stride (276
-runs) and the integration suite over the real VS Code green (6 tests,
-61 s). M2–M4 not started. The decision this
+and its extension side; M2's: the seams, the browser engine and the
+parity — **the spike's questions answered: the engine boots in the
+browser (a headless-Chromium probe, ~3 s to the drivers loaded, ~4.3 s
+to the first pages), the same Core parses the model through the
+same-origin proxy, and a page's render is the server's byte for
+byte**. The integration suite over the real VS Code green (6 tests,
+61 s); the Ruby suite green (279 runs); the extension's unit suite
+green (54). M3–M4 not started. The decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
@@ -653,6 +658,50 @@ extension's 51). Lessons pinned:
   wait grepped `JSON.stringify(view.page)` for `<pre class="mermaid">`
   — the JSON escapes the quotes, so the pre was there and the grep
   could not see it. The bodies, joined and searched, are the thing.
+
+**M2 is done — the spike passed.** The boot probe
+(`editors/vscode/scripts/boot-probe.mjs`) answers the plan's questions
+headlessly, no VS Code window: the worker boots the engine in real
+Chromium — the manifest, the engine's files (173), the wasm module
+compiled (0.8 s), the VM instantiated (2.1 s), the drivers loaded
+(2.9 s), the index built through the same-origin proxy (4.3 s total) —
+and the worker's render of `P::Wheel` is the extension host's render,
+byte for byte (`client-render-stored.json` against the Ruby driver's
+own). The worker's boot phases are POSTed to the parity store as they
+happen, so a boot that hangs or fails is answered by its last phase —
+the window the spike's debugging needed and M3's keep. Lessons pinned:
+
+- **The mounts' order is load-bearing: the longest prefix wins.** The
+  workspace's mount lives inside /engine/'s; matched outer-first, the
+  model files 404'd and the boot failed at its first fetch. `startServer`
+  sorts the mounts by prefix length, descending.
+- **The proxy strips its mount's prefix.** Forwarding `/api/**`'s full
+  path sent the service `/api/sysml.SysMLService/…`, which it answers
+  404 — the service and the bridge serve their endpoints at their
+  roots; the prefix is the preview's, not theirs.
+- **The engine seed is everything under ruby/ but the wasm module and
+  the built worker script** — the lib reads its data at require time
+  (the icon fonts' ligature tables) and its templates too (the site's
+  ERB, at Site's load); an .rb-only seed fails the require chain at
+  `Icon`'s load, an .rb-and-.txt one at `Site`'s.
+- **The worker runs the index build itself** — the boot's job, the
+  same `build_index(1)` the manager runs server-side; a boot that only
+  loads the drivers answers every render "no index is serving". And
+  `pipeline_shared.rb` is evaluated once: a direct eval beside the
+  driver's own require re-initializes `STATE` (the "already
+  initialized constant" warning the records caught).
+- **WASI's browser shim wraps the seed itself**: `PreopenDirectory`
+  takes the entries Map and builds its own Directory — a seed that
+  pre-builds a Directory and descends its `.contents` is the walk that
+  works.
+- **The boot's timings, recorded** (the plan's measure-then-decide):
+  files-fetched ~0.7 s (173 files), wasm-compiled ~0.8 s,
+  vm-instantiated ~2.1 s, drivers-loaded ~2.9 s, index-built ~4.3 s —
+  through the proxy, the model parsed (143 ms), the tree built and the
+  index read. A page render is 5–9 ms after the boot. The webview's
+  worker is a second VM beside the extension host's: the memory and
+  the CPU are the boot's cost, M3's `clientRenderer: auto` weighs them
+  against the instant first page.
 
 Open decisions, and where this refinement leaves them:
 
