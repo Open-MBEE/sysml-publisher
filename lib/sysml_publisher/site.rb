@@ -380,8 +380,9 @@ module SysmlPublisher
     # knows, no conversion needed), the payload as index.json, the
     # manifest as site.json (PT-7) and the marker. The pages are never
     # written: every page path is the shell's, the bodies come from the
-    # page endpoint, and mermaid.min.js is written when a page's render
-    # asks for it (MC-25).
+    # page endpoint, and mermaid.min.js ships with the index when a
+    # page's representations carry a figure (MC-25 — the raw markers;
+    # the conversion has not happened, and may never on this shell).
     def dynamic_site(tree:, index:, assigned:, title:, base_url: "", model_hash:, client_renderer: "")
       title = title.empty? ? LandingTitle : title
       s = S.new
@@ -404,11 +405,28 @@ module SysmlPublisher
       end
       icons = false
       symbols = false
+      figures = false
       tree.pages.each do |n|
+        # The figure pages' asset (MC-25): the payload's bodies are the
+        # raw representations, so the markers are the raw text's — the
+        # fig macro, whose figure the browser's mermaid.js draws, and
+        # the view macro's mermaid renderer. The converted
+        # <pre class="mermaid"> the static layout knows is a
+        # conversion's output; no conversion happens at index time, and
+        # a page may never be rendered before the shell draws it.
+        figures ||= (n.own + n.inherited).any? do |r|
+          r.body.include?("sysml-fig::") ||
+            (r.body.include?("sysml-view") && r.body.include?("renderer=mermaid"))
+        end
         next unless n.icon
 
         icons = true
         symbols = true if n.icon.font == Icon::MaterialSymbolsFont
+      end
+      if figures
+        %w[mermaid.min.js].each do |name|
+          s.files["assets/#{name}"] = File.read(File.join(assets, name))
+        end
       end
       if icons
         %w[material-icons.woff2 material-icons.LICENSE].each do |name|
@@ -439,11 +457,10 @@ module SysmlPublisher
     end
 
     # write_mermaid writes the mermaid asset beside the site's files, at
-    # dir/assets — what the dynamic preview's page render does when a
-    # page asks for it (MC-25): the asset ships when a page shows a
-    # figure, which the static layout knows at build time and the
-    # dynamic one when the page's render answers. Once, whatever pages
-    # ask after.
+    # dir/assets — the site-writing boot's belt behind the index rule
+    # (MC-25): the index ships the asset when a page's representations
+    # carry a figure's markers, and this covers a figure the markers
+    # missed, at the page's render. Once, whatever pages ask after.
     def write_mermaid(dir)
       p = File.join(dir, "assets", "mermaid.min.js")
       return if File.file?(p)

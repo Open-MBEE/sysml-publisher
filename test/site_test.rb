@@ -446,6 +446,29 @@ module SysmlPublisher
       assert_includes html, "<title>Model documentation</title>"
     end
 
+    # MC-25: the figure pages' asset ships with the index — the
+    # payload's bodies are the raw representations, and the markers are
+    # the raw text's: the fig macro, and the view macro's mermaid
+    # renderer. A site whose pages carry no figure writes none; the
+    # figs fixture's pages do, and the asset is among the files before
+    # any page renders (the shell may draw a figure the endpoint never
+    # rendered).
+    def test_the_index_payload_ships_mermaid_when_a_page_carries_a_figure
+      m = load_fixture("figs")
+      t = Tree.build(model: m)
+      ctx = Render.context(t, Render::Options.defaults, [])
+      site = Site.dynamic_site(tree: t, index: ctx.index, assigned: ctx.assigned,
+                               title: "", base_url: "", model_hash: m.model_hash)
+      assert site.files.key?("assets/mermaid.min.js"), "the figs fixture's figure pages ship the asset"
+
+      m2 = load_fixture("titles")
+      t2 = Tree.build(model: m2)
+      ctx2 = Render.context(t2, Render::Options.defaults, [])
+      site2 = Site.dynamic_site(tree: t2, index: ctx2.index, assigned: ctx2.assigned,
+                                title: "", base_url: "", model_hash: m2.model_hash)
+      refute site2.files.key?("assets/mermaid.min.js"), "no figure, no asset"
+    end
+
     # CFG-5: canonical joins the base URL and a page's folder, escaping
     # its segments as the pages' links do; no base URL, no canonical.
     def test_canonical
