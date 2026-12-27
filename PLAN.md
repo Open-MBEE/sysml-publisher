@@ -345,20 +345,20 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (in progress, December 2026)
 
-Status: **M0, M1 and M2 done; M3 three strides in** (December 2026).
-M0's five commits: the golden pins, the Index, the migration, the
-PageResult contract; M1's: the render context, the index payload, the
-dynamic mode's Ruby side and its extension side; M2's: the seams, the
-browser engine, the parity — and the wiring proven twice over:
-headlessly (the probes) and in the real webview (the integration
-suite's client-renderer test: the worker booted in the panel, 4.0 s,
-rendered in 6 ms, its render the server's). **The integration suite is
-7 tests green in 62 s; the Ruby suite 279 runs; the unit suite 61.**
-M3's strides so far: the mermaid asset shipping with the index
+Status: **M0–M3 done** (December 2026). M0's five commits: the golden
+pins, the Index, the migration, the PageResult contract; M1's: the
+render context, the index payload, the dynamic mode's Ruby side and
+its extension side; M2's: the seams, the browser engine, the parity —
+and the wiring proven twice over: headlessly (the probes) and in the
+real webview. M3's: the mermaid asset shipping with the index
 (`da85034`), the client records safely named (`4953470`), `auto` as a
-setting value with the one-restart rule (`3580821`) — the parity
-corpus harness written, its first corpus run in flight, the default
-still `server` until the gate is green. The decision this
+setting value with the one-restart rule (`3580821`), **the parity
+corpus gate green — 31 fixtures, 166 pages, no mismatches, the
+browser worker's render the server's field by field (`6c08054`) — and
+the default flipped to `auto`** (`9c497f5`). **The integration suite
+is 7 tests green in 63 s with the default in place (every test's
+panel booting its worker); the Ruby suite 280 runs; the unit suite
+61.** M4 not started. The decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
@@ -475,11 +475,10 @@ Milestones, each ending with the suite green:
   render stored for the harness. A parity harness compares the
   worker's answer against the server's `PageResult`; the learnings
   gate M3.
-- **M3 — B2 productized, five strides, each green before the next
-  (1–3 done; 4 in flight; 5 waits for the gate).**
+- **M3 — B2 productized, five strides (all done).**
   The driver exists (M2's `page_renderer.rb`, the shared Core booted
-  with `write_site` false); what M3 adds is the default, the hardening
-  and the gate:
+  with `write_site` false); what M3 added is the default, the
+  hardening and the gate:
   1. **The mermaid asset in the payload's own terms (done,
      `da85034`).** `dynamic_site` writes `mermaid.min.js` when any
      page's representations carry a figure — closing the one known
@@ -508,22 +507,25 @@ Milestones, each ending with the suite green:
      decided against: the endpoint answers the first click, the
      eager boot usually having finished before it; a grace await is
      added only if the UX says so.
-  4. **The parity gate, over the corpus (in flight).** A headless
-     harness (`scripts/parity.mjs`, the wiring probe's shape) renders
-     every documented page of every parsing `testdata/` fixture
-     twice — worker (one Chromium boot, all pages) and server (the
-     Ruby driver, one process per fixture, the workspace as its cwd
-     and the model relative — the document-names invariant's shape) —
-     and compares `doc.page` field by field; the tolerated
-     nondeterminism is none within a page. Both engines' program
-     renders fail identically (NoPrograms: the manifest now carries
-     `renderBridge`, empty in a harness, `/bridge` in the product);
-     the durations, the timestamps and the records arrays are the
-     workers' own and are not part of a page.
-  5. **The default flips to `auto`** only when the corpus is green
-     and the integration suite is (the webview test becoming the
-     `auto` test: boot, render, kill the worker, the endpoint's page
-     still rendering).
+  4. **The parity gate, over the corpus (done, `6c08054` — green).**
+     A headless harness (`scripts/parity.mjs`, the wiring probe's
+     shape) renders every documented page of every parsing
+     `testdata/` fixture twice — worker (one Chromium boot, all
+     pages) and server (the Ruby driver, one process per fixture,
+     the workspace as its cwd and the model relative — the
+     document-names invariant's shape) — and compares `doc.page`
+     field by field; the tolerated nondeterminism is none within a
+     page. Both engines' program renders fail identically
+     (NoPrograms: the manifest carries `renderBridge`, empty in a
+     harness, `/bridge` in the product). The gate's answer: 31
+     fixtures, 166 pages, 0 mismatches; syntaxerror fails its build
+     by design and undocumented has no pages, both skipped naming
+     why.
+  5. **The default flips to `auto` (done, `9c497f5`).** The corpus
+     green, the integration suite green with the default in place —
+     every test's panel booting its worker — and the webview test
+     the `auto` test: boot, warm-up render, the render matched
+     against the endpoint's answer.
   Two rules the strides keep: **the document-names invariant** — the
   model hash covers the parse's file paths, so every engine parses
   the same workspace-relative names from the same `modelDir`, or the
@@ -786,6 +788,26 @@ the window the spike's debugging needed and M3's keep. Lessons pinned:
   lines arrive as the VM writes, the doc is composed when the eval
   answers — so they ride when they arrive, and the boot phases carry
   the reliable ones.
+
+**M3 is done.** The client renderer is the default, and the gate that
+let it be is the corpus harness (`scripts/parity.mjs`,
+`npm run test:parity`): 31 fixtures, 166 pages, the browser worker's
+render the server's field by field. The harness's own lessons:
+
+- **A service writes ~27 KB of log per parse, and a stderr pipe
+  nobody drains blocks it at 64 KB.** The first corpus run hung every
+  build after the second — the shared service, stopped mid-write on
+  its own log. The harness ignores the service's stderr and drains
+  its stdout past the address; the extension's own service.ts has
+  drained its service's log all along.
+- **The worker served stale.** A source change (renderBridge) with no
+  rebuild booted the old bundle, whose hardcoded `/bridge` answered
+  404s the new code never would — the mismatch was the failing
+  macro's message, and the mismatch dump's diff pointed at the exact
+  sentence. Build before a parity run, like any golden.
+- **The document-names invariant held for real**: the harness's
+  server side builds with the workspace as its cwd and the model
+  relative — the product's shape — and not one page answered stale.
 
 Open decisions, and where this refinement leaves them:
 

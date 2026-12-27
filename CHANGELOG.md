@@ -35,20 +35,22 @@
   rendered page's own (that page's replaced, EX-3). The sidebar's
   names knob is not locked in the dynamic mode — the index has every
   title (CLI-13's SB-12 lock stays the single-page run's).
-- The client renderer: the `clientRenderer` setting — `server` (the
-  default; the pages answer from the endpoint), `browser` (the
-  preview's webview boots the engine in a worker of its own — the same
-  driver over a filesystem seeded from the served engine files — and
-  renders the pages there), and `auto` (the worker first, the endpoint
-  when it fails — one attempt per shell; a settings change takes a
-  restart). The worker dials the SysML service through the preview's
+- The client renderer: the `clientRenderer` setting — `auto` (the
+  default: the preview's webview boots the engine in a worker of its
+  own — the same driver over a filesystem seeded from the served
+  engine files — and renders the pages there, falling back to the page
+  endpoint when the worker fails, one attempt per shell), `browser`
+  (the worker renders, no fallback), and `server` (the pages answer
+  from the preview's page endpoint, rendered by the extension's
+  engine). The worker dials the SysML service through the preview's
   own origin (`/api/**`) and the renderer bridge through `/bridge/**` —
   same-origin proxies, so no CORS is asked of the service and its
-  address stays private. A parity harness over the test fixtures gates
-  the default's flip to `auto`; the client's records join the stream
-  as DEBUG records whose names reload nothing (`client engine booted`,
-  `client page rendered`), and the figure pages' mermaid asset ships
-  with the index (MC-25).
+  address stays private. A parity harness over the test fixtures gated
+  the default's flip — 31 fixtures, 166 pages, the browser worker's
+  render the server's field by field; the client's records join the
+  stream as DEBUG records whose names reload nothing (`client engine
+  booted`, `client page rendered`), and the figure pages' mermaid
+  asset ships with the index (MC-25).
 - `sysml-specials-of::[<element>][]` (MC-36): the elements that
   specialize the element the target names — every specialization
   relationship of the model whose general is it, whatever kind (typing,
