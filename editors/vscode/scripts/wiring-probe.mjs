@@ -121,23 +121,29 @@ pv = pv.replace('(function () {\n  "use strict";',
   __probeLog("script started");`);
 pv = pv.replace('var content = document.getElementById("content");',
   'var content = document.getElementById("content");\n  __probeLog("content=" + !!content + " readyState=" + document.readyState);');
-pv = pv.replace('if (!dataEl) return;',
-  '__probeLog("dataEl=" + !!dataEl);\n  if (!dataEl) return;');
+pv = pv.replace('var dataEl = document.getElementById("sysml-tree-data");',
+  'var dataEl = document.getElementById("sysml-tree-data");\n  __probeLog("dataEl=" + !!dataEl);');
 pv = pv.replace('var clientRenderer = content.getAttribute("data-client-renderer") || "";',
   'var clientRenderer = content.getAttribute("data-client-renderer") || "";\n  __probeLog("guards passed; clientRenderer=" + clientRenderer + " hash=" + modelHash.slice(0, 8));');
-pv = pv.replace('function bootWorker() {\n    try {',
-  'function bootWorker() {\n    __probeLog("bootWorker entered");\n    try {');
+pv = pv.replace('function bootWorker() {',
+  'function bootWorker() {\n    __probeLog("bootWorker entered");');
 pv = pv.replace('worker = new Worker("/engine/client-engine.js");',
   'worker = new Worker("/engine/client-engine.js");\n      __probeLog("worker created");');
 pv = pv.replace('worker.postMessage({ type: "boot" });',
   'worker.postMessage({ type: "boot" });\n      __probeLog("boot posted");');
 pv = pv.replace('worker.onmessage = function (e) {\n      var msg = e.data;',
   'worker.onmessage = function (e) {\n      var msg = e.data;\n      __probeLog("worker message: " + msg.type);');
-pv = pv.replace('if (clientRenderer === "browser") {\n    bootWorker();\n  }',
-  '__probeLog("boot gate reached, clientRenderer=" + clientRenderer);\n    if (clientRenderer === "browser") {\n      bootWorker();\n    }');
+pv = pv.replace('if (clientRenderer === "browser" || clientRenderer === "auto") {\n    bootWorker();\n  }',
+  '__probeLog("boot gate reached, clientRenderer=" + clientRenderer);\n  if (clientRenderer === "browser" || clientRenderer === "auto") {\n    bootWorker();\n  }');
 fs.writeFileSync(previewPath, pv);
-if (!fs.readFileSync(previewPath, "utf8").includes("bootWorker entered")) {
-  throw new Error("the preview patch did not land");
+// Every anchor's marker is checked, so the next stale one names itself
+// instead of failing as one generic "did not land".
+for (const m of ["script started", "content=", "dataEl=", "guards passed;",
+                 "bootWorker entered", "worker created", "boot posted",
+                 "worker message:", "boot gate reached"]) {
+  if (!fs.readFileSync(previewPath, "utf8").includes(m)) {
+    throw new Error(`the preview patch did not land: ${m}`);
+  }
 }
 console.log("[probe] the patch landed on the fresh site");
 
