@@ -19,7 +19,7 @@ import * as http from "http";
 import * as net from "net";
 import * as path from "path";
 import * as vscode from "vscode";
-import { LogRecord, parseRecord, rawLines } from "./log";
+import { clientRecord, LogRecord, parseRecord, rawLines } from "./log";
 import { siteConfigFor } from "./manifest";
 import { PageProgress } from "./progress";
 import { startService, SysmlService } from "./service";
@@ -78,12 +78,13 @@ export class PipelineManager implements vscode.Disposable {
   private failedPublishes = 0;
   private readonly modelDirDefault: string;
   private readonly macrosDirDefault: string;
-  // The client renderer (M2's spike, PLAN.md): "server" — the pages
-  // answer from the page endpoint, the default; "browser" — the
-  // worker boots the engine in the webview and renders there, its
-  // answers stored for the parity harness. A settings change is a
-  // restart, so the field is the start's.
-  private clientRenderer: "server" | "browser" = "server";
+  // The client renderer (M3's PLAN.md): "server" — the pages answer
+  // from the page endpoint, the default until the parity gate flips
+  // it; "browser" — the worker boots the engine in the webview and
+  // renders there, its answers stored for the parity harness; "auto" —
+  // the worker boots and renders first, the endpoint answering when it
+  // fails. A settings change is a restart, so the field is the start's.
+  private clientRenderer: "server" | "browser" | "auto" = "server";
 
   constructor(
     // The extension's folder: the ruby assets (the wasm module, the
@@ -176,7 +177,7 @@ export class PipelineManager implements vscode.Disposable {
     }
     const modelDir = cfg.get<string>("modelDir") ?? this.modelDirDefault;
     const macrosDir = cfg.get<string>("macrosDir") ?? this.macrosDirDefault;
-    this.clientRenderer = cfg.get<"server" | "browser">("clientRenderer") ?? "server";
+    this.clientRenderer = cfg.get<"server" | "browser" | "auto">("clientRenderer") ?? "server";
     const siteConfig = siteConfigFor(workspace);
     const siteDir = path.join(workspace.uri.fsPath, siteConfig.dir);
 
@@ -627,7 +628,8 @@ export class PipelineManager implements vscode.Disposable {
         engineFiles: string[];
       }
     | undefined {
-    if (this.clientRenderer !== "browser") {
+    // auto and browser both boot the worker: the manifest is theirs.
+    if (this.clientRenderer === "server") {
       return undefined;
     }
     return {
@@ -678,6 +680,13 @@ export class PipelineManager implements vscode.Disposable {
     const key = typeof d.element === "string" ? d.element : undefined;
     if (key) {
       this.clientRenders.set(key, JSON.stringify(doc));
+    }
+    // The client side of the records (EX-8, M3): the boot's completion
+    // and a page's render, one DEBUG record each — message names the
+    // panel reload never triggers on.
+    const record = clientRecord(doc);
+    if (record) {
+      this.line(record);
     }
   }
 
