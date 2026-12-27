@@ -345,17 +345,20 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (in progress, December 2026)
 
-Status: **M0, M1 and M2 done** (December 2026). M0's five commits: the
-golden pins, the Index, the migration, the PageResult contract; M1's:
-the render context, the index payload, the dynamic mode's Ruby side
-and its extension side; M2's: the seams, the browser engine, the
-parity — and the wiring proven twice over: headlessly (the probes) and
-in the real webview (the integration suite's client-renderer test:
-the worker booted in the panel, 4.0 s, rendered in 6 ms, its render
-the server's). **The integration suite is 7 tests green in 62 s; the
-Ruby suite 279 runs; the unit suite 54.** M3–M4 not started; the
-milestones below are as the implementation left them, M3 refined on
-M2's evidence. The decision this
+Status: **M0, M1 and M2 done; M3 three strides in** (December 2026).
+M0's five commits: the golden pins, the Index, the migration, the
+PageResult contract; M1's: the render context, the index payload, the
+dynamic mode's Ruby side and its extension side; M2's: the seams, the
+browser engine, the parity — and the wiring proven twice over:
+headlessly (the probes) and in the real webview (the integration
+suite's client-renderer test: the worker booted in the panel, 4.0 s,
+rendered in 6 ms, its render the server's). **The integration suite is
+7 tests green in 62 s; the Ruby suite 279 runs; the unit suite 61.**
+M3's strides so far: the mermaid asset shipping with the index
+(`da85034`), the client records safely named (`4953470`), `auto` as a
+setting value with the one-restart rule (`3580821`) — the parity
+corpus harness written, its first corpus run in flight, the default
+still `server` until the gate is green. The decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
@@ -472,39 +475,51 @@ Milestones, each ending with the suite green:
   render stored for the harness. A parity harness compares the
   worker's answer against the server's `PageResult`; the learnings
   gate M3.
-- **M3 — B2 productized, five strides, each green before the next.**
+- **M3 — B2 productized, five strides, each green before the next
+  (1–3 done; 4 in flight; 5 waits for the gate).**
   The driver exists (M2's `page_renderer.rb`, the shared Core booted
   with `write_site` false); what M3 adds is the default, the hardening
   and the gate:
-  1. **The mermaid asset in the payload's own terms.** `dynamic_site`
-     writes `mermaid.min.js` when any page's representations carry a
-     figure (a substring check over the payload's bodies, which the
-     layout already holds) — closing the one known functional
-     divergence: in browser mode the worker never writes the asset
-     (`write_mermaid` is the site-writing boot's), so a figure page
-     rendered there draws nothing. Pinned by a unit test.
-  2. **The client records, safely named.** The worker's POSTs the
-     manager already stores become DEBUG records with message names
-     that never trigger the panel reload — `client engine booted`
-     (with its duration), `client page rendered` (with its duration
-     and element) — so EX-8 carries the client side without the boot
-     loop the store's route was cut off to avoid.
-  3. **`auto`, not yet the default.** The setting becomes
-     `server | browser | auto`: `auto` boots the worker eagerly and
-     renders there first, falling back to the endpoint per navigation;
-     a failed worker (`onerror` or a failed boot) is dropped for the
-     shell's life — one restart attempt, no repeated boots burning
-     4 s per click. The first navigation's grace — the boot is ~4 s
-     and the first click would otherwise hit the endpoint — is a
-     small await-or-fallback, decided with the UX in hand.
-  4. **The parity gate, over the corpus.** A headless harness (the
-     wiring probe's shape) renders every documented page of every
-     parsing `testdata/` fixture twice — worker (one Chromium boot,
-     all pages) and server (the Ruby driver) — and compares
-     `doc.page` field by field; the tolerated nondeterminism is the
-     durations, the timestamps and the records array. It joins the
-     suite as a test that skips without Chromium, per the Servicetest
-     convention.
+  1. **The mermaid asset in the payload's own terms (done,
+     `da85034`).** `dynamic_site` writes `mermaid.min.js` when any
+     page's representations carry a figure — closing the one known
+     functional divergence: in browser mode the worker never wrote
+     the asset (`write_mermaid` is the site-writing boot's), so a
+     figure page rendered there drew nothing. The payload's bodies
+     are the raw representations, so the markers are the raw text's:
+     the fig macro, and the view macro's mermaid renderer. The
+     converted `<pre class="mermaid">` the static layout knows is a
+     conversion's output; no conversion happens at index time.
+     Pinned by a unit test.
+  2. **The client records, safely named (done, `4953470`).** The
+     worker's POSTs the manager already stores become DEBUG records
+     with message names that never trigger the panel reload —
+     `client engine booted` (with its duration), `client page
+     rendered` (with its duration and element) — so EX-8 carries the
+     client side without the boot loop the store's route was cut off
+     to avoid. The function is pure (`log.ts`'s `clientRecord`) and
+     unit-tested.
+  3. **`auto`, not yet the default (done, `3580821`).** The setting
+     becomes `server | browser | auto`: `auto` boots the worker
+     eagerly and renders there first, falling back to the endpoint
+     per navigation; a failed worker (`onerror` or a failed boot) is
+     dropped for the shell's life — one restart attempt, no repeated
+     boots burning 4 s per click. The first navigation's grace is
+     decided against: the endpoint answers the first click, the
+     eager boot usually having finished before it; a grace await is
+     added only if the UX says so.
+  4. **The parity gate, over the corpus (in flight).** A headless
+     harness (`scripts/parity.mjs`, the wiring probe's shape) renders
+     every documented page of every parsing `testdata/` fixture
+     twice — worker (one Chromium boot, all pages) and server (the
+     Ruby driver, one process per fixture, the workspace as its cwd
+     and the model relative — the document-names invariant's shape) —
+     and compares `doc.page` field by field; the tolerated
+     nondeterminism is none within a page. Both engines' program
+     renders fail identically (NoPrograms: the manifest now carries
+     `renderBridge`, empty in a harness, `/bridge` in the product);
+     the durations, the timestamps and the records arrays are the
+     workers' own and are not part of a page.
   5. **The default flips to `auto`** only when the corpus is green
      and the integration suite is (the webview test becoming the
      `auto` test: boot, render, kill the worker, the endpoint's page
@@ -803,12 +818,13 @@ Open decisions, and where this refinement leaves them:
 5. Scope — **unchanged:** the extension first; a dynamic `-serve` in
    the CLI is a later, optional phase.
 6. M3's two judgment calls, both measure-then-decide: the first
-   navigation's grace (a short await-or-fallback while the worker
-   boots, or the endpoint answering the first click), and the
-   `rebuild` message (the reload path is correct and costs a ~4 s
+   navigation's grace — **decided against for now:** the endpoint
+   answers the first click, the eager boot usually having finished
+   before it; a grace await is added only if the UX says so. And the
+   `rebuild` message: the reload path is correct and costs a ~4 s
    worker boot per model edit in client mode; the message would make
    it ~0.5 s, and is added only if edits feel sluggish with the
-   reload).
+   reload.
 
 The risks the plan carries: the browser WASM cost (the ~11 MB
 gzipped payload and the boot per tab — the worker reuse mitigates, M2
