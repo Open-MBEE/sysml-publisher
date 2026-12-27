@@ -345,7 +345,7 @@ Lessons pinned:
 
 ## Dynamic preview: index first, pages on demand — A then B2 (in progress, December 2026)
 
-Status: **M0–M3 done** (December 2026). M0's five commits: the golden
+Status: **M0–M4 done** (December 2026). M0's five commits: the golden
 pins, the Index, the migration, the PageResult contract; M1's: the
 render context, the index payload, the dynamic mode's Ruby side and
 its extension side; M2's: the seams, the browser engine, the parity —
@@ -358,7 +358,9 @@ browser worker's render the server's field by field (`6c08054`) — and
 the default flipped to `auto`** (`9c497f5`). **The integration suite
 is 7 tests green in 63 s with the default in place (every test's
 panel booting its worker); the Ruby suite 280 runs; the unit suite
-61.** M4 not started. The decision this
+61.** M4's requirements and docs landed with it (`aeb859c`: the DP
+rules, the EX amendments, DS-6/DS-7, both READMEs, AGENTS.md). The
+decision this
 section records: the preview becomes dynamic — a preview start builds
 only the index (the tree, the titles, the icons, the manifest) and
 serves a shell whose body is empty; page bodies are produced on
