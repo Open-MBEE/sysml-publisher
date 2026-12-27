@@ -152,7 +152,9 @@
   (`v0.14.1-1308-gb39cbbc237`; was the nightly of 2026-12-15,
   `d46482e3e4`): the full suite — the Ruby tests, the parity corpus
   (31 fixtures, 166 pages), the integration suite and the headless
-  probes — passes against it unchanged.
+  probes — passes against it unchanged. The Docker image's sysml-grpc
+  is the same build now (was v0.14.0), pinned by the commit's
+  pseudo-version.
 - The project is Apache License 2.0 (was MIT): the LICENSE is the
   Apache 2.0 text (copyright 2026 Petr Mukhachev), and every
   first-party source file carries its SPDX line.

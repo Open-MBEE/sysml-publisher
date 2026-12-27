@@ -14,8 +14,11 @@
 # /site; extra sysml-publish flags can be appended (they override the
 # CMD's -model/-out, e.g. -v, -log-format json, -title via a config file).
 FROM golang:1.27-alpine AS service
+# The service is the nightly past v0.14.1 the tool's reads are verified
+# against (the pin in AGENTS.md §9): the pseudo-version is the Go
+# spelling of that commit (git describe: v0.14.1-1308-gb39cbbc237).
 RUN GOBIN=/out go install -trimpath \
-    github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.0
+    github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
 
 FROM ruby:3.4-slim
 # dot lays sysml-view diagrams out; ca-certificates for a remote -api
