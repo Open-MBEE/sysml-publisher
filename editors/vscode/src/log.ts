@@ -46,3 +46,37 @@ function isRecord(o: unknown): o is LogRecord {
 export function rawLines(lines: readonly string[]): string[] {
   return lines.filter((l) => l.trim() !== "" && parseRecord(l) === undefined);
 }
+
+// clientRecord is the record one of the client renderer's POSTs leaves
+// in the stream (M3, PLAN.md): one DEBUG line in the CLI's shape, whose
+// message name is one the panel reload never triggers on — the store's
+// route exists for the page's voice, and these records are how the
+// vocabulary carries the client side (EX-8). The boot's completion and
+// a page's render are the records; the boot's fetch phases and the
+// page-error notes answer null — a record for everything would be the
+// noise the phases already are.
+export function clientRecord(doc: unknown): string | null {
+  if (typeof doc !== "object" || doc === null) {
+    return null;
+  }
+  const d = doc as {
+    element?: unknown;
+    phase?: unknown;
+    bootMs?: unknown;
+    renderMs?: unknown;
+  };
+  const time = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+  if (d.element === "_boot" && d.phase === "booted" && typeof d.bootMs === "number") {
+    return JSON.stringify({
+      level: "debug", time, msg: "client engine booted", duration: `${d.bootMs}ms`,
+    });
+  }
+  if (typeof d.element === "string" && !d.element.startsWith("_") &&
+      typeof d.renderMs === "number") {
+    return JSON.stringify({
+      level: "debug", time, msg: "client page rendered",
+      element: d.element, duration: `${d.renderMs}ms`,
+    });
+  }
+  return null;
+}
