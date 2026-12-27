@@ -3,6 +3,17 @@
 ## Unreleased
 
 ### Fixed
+- Clicking a page in the sidebar renders it (DP-6): the shell's
+  worker-answer handler looked the page up by the element's qualified
+  name in a map keyed by site path — the node was always undefined, the
+  render crashed on the spot, the navigation flag stayed set, and every
+  later click returned early: the landing, forever. The waiter carries
+  its node now (known when the render is asked for), and a worker that
+  dies un-sets the flag, so the endpoint answers the next click. The
+  flow is pinned headlessly by `scripts/click-probe.mjs` — the panel's
+  iframe on the landing, a click on the sidebar's page, the page
+  rendered and the location reported — the test the worker path shipped
+  without.
 - A rebuild keeps the page the user is on (EX-2): the panel reloaded
   the landing on every rebuild, because it tracked only the
   navigations it drove itself — the page the user clicked to inside
