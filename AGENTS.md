@@ -123,7 +123,12 @@ lib/sysml_publisher/
                             icons),
   material-icons.txt        Material Icons' ligature names (checked, SB-7)
   material-symbols.txt      Material Symbols' own ligature table (checked, SB-8)
-test/                       Minitest, one file per module, real stack (§8)
+test/                       Minitest, one file per module, real stack (§8);
+                            test/golden/ the committed golden sites the
+                            golden_test compares against (REGENERATE_GOLDEN=1
+                            rewrites them), preview_driver_test.rb the dynamic
+                            preview's driver, render_test.rb the PageResult
+                            contract, index_test.rb the index
 lib/sysml_publisher/*.rb    one file per module, its test beside it in test/
 model/                      the user's model (default input);
                             libraries/Adoc.sysml the #adoc documentation
@@ -135,8 +140,15 @@ docs/example/               generated site of the multi-file UAV model in model/
 requirements.org            requirements, decisions, open questions
 PLAN.md                     the plans in progress: the VS Code extension, the WASM spikes
 editors/vscode/             the VS Code extension: the WASM Ruby engine and its driver
-                            (ruby/pipeline.rb, ruby/bridge.rb), the preview panel, the
-                            diagnostics, the renderer bridge, its tests (§5.6, EX-1..11)
+                            (ruby/pipeline.rb, ruby/pipeline_shared.rb — the publish
+                            loop both engines boot —, ruby/page_renderer.rb the
+                            browser worker's boot, ruby/bridge.rb the renderer
+                            bridge's client), the client renderer's worker
+                            (src/clientEngine.mts), the parity gate and the headless
+                            probes (scripts/parity.mjs, boot-probe.mjs,
+                            wiring-probe.mjs), the preview panel, the
+                            diagnostics, the renderer bridge, its tests (§5.6, EX-1..11,
+                            DP-1..10)
 ```
 
 ## 4. Pipeline
@@ -761,8 +773,9 @@ What is worth knowing to change it:
   the engine where they need no program (EX-9): the driver passes a
   `Views::InProcess` whose procs are `SysmlPreview::Bridge`
   — mermaid, plantuml and d2 are the service's RenderView answers,
-  the shell's controller drawing the mermaid rendering and the
-  mermaid.min.js written when a page's render asks for it (MC-25);
+  mermaid.min.js written when a page's render asks for it and shipped
+  with the index when any payload body carries a figure's raw markers
+  (MC-25);
   dot and drawio are posts to the renderer bridge
   (`src/rendererBridge.ts`), the host's loopback HTTP server that
   runs their programs, the programs the `dotPath` and `drawioPath`
@@ -801,6 +814,42 @@ What is worth knowing to change it:
   watcher-triggered build whose contents match reports `index
   unchanged` and dials nothing; a first build never skips; a restart
   forgets. `preview stopped` totals the unchanged ticks too.
+  **The client renderer** (DP-6..10, DS-7): the `clientRenderer`
+  setting — `auto` the default (the webview's worker boots the engine
+  and renders the pages there, the endpoint when it fails, one boot
+  attempt per shell), `browser` (no fallback), `server` (the endpoint
+  alone). The worker (`src/clientEngine.mts` bundled to
+  `ruby/client-engine.js`) boots @ruby/wasm-wasi over the browser
+  WASI shim — `/app` seeded with everything under the extension's
+  `ruby/` but the wasm module and the worker script itself (the lib
+  reads its ligature tables and ERB templates at require time),
+  `/workspace` with the workspace's model and plugin files at their
+  workspace-relative paths — and runs the same driver the extension
+  host runs: `ruby/pipeline_shared.rb` carries the publish loop both
+  engines boot (`Core.init(env, write_site:)`), the shims differ only
+  in the flag and the load paths. The worker dials the Service at
+  `/api/**` and the renderer bridge at `/bridge/**` — same-origin
+  proxies serve.ts forwards, prefixes stripped (the service answers
+  its endpoints at its root), so no CORS is asked and the address
+  stays private — and its boot runs the index build itself: a boot
+  that only loads the drivers answers every render "no index is
+  serving". The model hash covers the documents' names: every engine
+  parses the same workspace-relative names, or the versioning 409s
+  silently. The worker's boot phases POST to the parity store as they
+  happen (`client engine booted`, the boot's completion a stored
+  phase), its renders stored by name — and every layer has a voice:
+  the panel's through postMessage (its boot, the iframe's load, its
+  errors — DEBUG records), the page's through a window-error hook in
+  the shell and the controller's guard failures, both to
+  `/client-render/_page-error`; a wait that times out carries the
+  voices with it. The parity gate (`scripts/parity.mjs`,
+  `npm run test:parity`) renders every documented page of every
+  parsing testdata fixture twice — worker (headless Chromium, one
+  boot per fixture) and server (the Ruby driver, the workspace as its
+  cwd) — and compares field by field; it skips without Chromium or
+  the service binary. The headless probes (`scripts/boot-probe.mjs`,
+  `scripts/wiring-probe.mjs`) are the boot's and the shell wiring's
+  windows — no VS Code window needed to prove either.
   **The update command** (EX-11, `Sysml-Preview: Update Current
   Page`): the extension resolves the active document's page through
   the manifest (the caret's) and `manager.publishPage` renders it

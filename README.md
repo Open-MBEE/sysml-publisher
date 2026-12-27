@@ -40,7 +40,11 @@ In a workspace with a model, its commands are in the Command Palette
 (`Ctrl+Shift+P`, `⌘⇧P` on macOS) under the `Sysml-Preview:` prefix:
 *Preview Site*, *Stop Preview*, *Restart Preview*, *Reveal Current Page*
 and *Update Current Page* — the preview panel, its restart, and keeping
-the panel and the caret in step with the page you are editing.
+the panel and the caret in step with the page you are editing. The
+preview is dynamic: a start builds only the index and serves a shell
+whose body is empty, the pages render on demand — in the panel's own
+worker by default, falling back to the page endpoint — and the sidebar
+follows the model on save (see [editors/vscode/](editors/vscode/)).
 
 ### Building the site with a Docker image
 

@@ -11,7 +11,7 @@ require_relative "test_helper"
 
 module SysmlPublisher
   class RenderTest < Minitest::Test
-    # B2's contract (PLAN.md): the page result's JSON, exact over the
+    # DP-3's contract: the page result's JSON, exact over the
     # titles fixture — the usage's page, whose representation is the
     # inherited one (MC-3: rendered on the usage's page, its title
     # resolved there).

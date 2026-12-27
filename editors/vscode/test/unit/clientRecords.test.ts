@@ -1,6 +1,6 @@
 // Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
-// The client renderer's records (src/log.ts's clientRecord, M3's
-// PLAN.md) in plain node: the boot's completion and a page's render
+// The client renderer's records (src/log.ts's clientRecord, DP-8) in
+// plain node: the boot's completion and a page's render
 // are one DEBUG record each in the CLI's shape, with message names the
 // panel reload never triggers on; the boot's fetch phases and the
 // page's own notes answer null — a record for everything would be the

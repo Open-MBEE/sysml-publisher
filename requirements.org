@@ -47,6 +47,33 @@
   where native extensions cannot (WASM Ruby); the gRPC client stays the
   command line's default. A transport-level refusal and the gRPC status
   shall surface as one error class the read layer rescues.
+- DS-6 :: The rendering shall be split into an index and a per-page
+  renderer: the index builds a tree's titles, the representations that
+  gave them and the pages' locations without converting any body; the
+  renderer converts one page on the context the index shares. The
+  split's answers are the dynamic preview's two JSON contracts — the
+  index payload (the tree as the sidebar reads it, the pages' manifest
+  fields, every page's representations with their bodies) and one page's
+  PageResult (the element, its qualified name, the title's html and text
+  forms, the own and inherited bodies, the page's warnings, its mermaid
+  need) — whose fields grow additively and whose shapes the tests pin.
+  The renderer holds no host I/O, so the same code runs in the extension
+  host's engine and the browser worker's (DS-7): the publish loop both
+  engines run is one implementation, booted twice — the extension
+  host's writes the site folder, the browser's does not.
+- DS-7 :: The client renderer shall run in the preview's webview: a
+  worker boots the WASM Ruby engine over a filesystem the worker seeds
+  from the engine files the preview serves (the wasm module, the
+  bundled Ruby and the lib, the workspace's model and plugin files),
+  dials the Service and the renderer bridge through same-origin proxies
+  the preview server forwards (no CORS is asked of the service; its
+  address stays private), and renders pages on demand exactly as the
+  extension host's engine does — the two engines agreeing because both
+  parse the model under the same workspace-relative names (the model
+  hash covers the documents' names). The server-side rendering stays as
+  the fallback, and the client renderer is the default only after a
+  parity harness over the test fixtures proves the two engines'
+  renderings equal.
 
 * Command line
 - CLI-1 :: The tool shall be a command-line program whose single function
@@ -366,7 +393,9 @@
   The records the driver reports are the CLI's
   own (CLI-6, the same vocabulary: =site published=, =site
   republished=, =preview served=, =model error=, =model warning=,
-  macro warnings, =publishing failed=, =republishing failed=), and the
+  macro warnings, =publishing failed=, =republishing failed=, and the
+  dynamic mode's =index built=, =index rebuilt=, =page rendered= —
+  DP-1, DP-2, DP-5), and the
   extension parses them with the parser it uses for a command line's
   run. A settings change is a restart: a fresh engine re-reads them,
   the way a restarted run re-reads its config file.
@@ -378,12 +407,16 @@
   the page whose representation covers them — the greatest
   representation line at or before the caret in the same file, first
   in tree order among pages sharing a location; a document no page
-  shows leaves the panel alone. After every =site published= or =site
-  republished= record the panel shall show the site as it now is
+  shows leaves the panel alone. After every site event — =site
+  published= or =site republished= in the static mode, =index built=,
+  =index rebuilt= or =page rendered= in the dynamic one (DP-1, DP-2,
+  DP-5) — the panel shall show the site as it now is
   (PT-7: the host re-reads the manifest, never caches) — the resolved
   page when an editor resolves one, the page the panel shows
   otherwise: the refresh is never left to the editor's sync, and a
-  republish is never on display stale.
+  republish is never on display stale. In the dynamic mode the
+  refresh is the shell's index refetch — the tree cache's update on
+  reload.
 - EX-3 :: The run's log records shall become diagnostics on the model
   documents: =model error= as errors, =model warning= and macro
   warnings as warnings, each at the file and line the record names
@@ -392,12 +425,14 @@
   publish shall replace the shown warnings with its own; a failed
   republish shall keep the last good publish's warnings and add the
   failed attempt's model errors — the rule the published site itself
-  follows (CLI-11). A publish that generated one page (EX-11's
-  command) parsed the model whole and converted its page alone, so it
-  shall replace the model's warnings wholesale and only its own
-  page's macro warnings — the other pages' shown warnings stay, the
-  way the published site keeps the pages it did not rewrite. A
-  warning that names no place (MC-19) shall be left off.
+  follows (CLI-11). In the dynamic preview the shown warnings have two
+  sources: the index build's — the model parsed whole, the index's own
+  title-macro warnings among them (MC-19) — replaced wholesale on
+  every =index built= or =index rebuilt=; and each rendered page's
+  own, arriving with the page's render or posted by the shell (DP-9's
+  channel), replacing only that page's — a page render parses
+  nothing, so the model's warnings are the index build's own and
+  stay. A warning that names no place (MC-19) shall be left off.
 - EX-4 :: The extension shall be packaged as a local =.vsix= for now,
   not published to any marketplace.
 - EX-5 :: The engine shall be self-contained: the WASM Ruby module, the
@@ -413,23 +448,25 @@
   again before every republish. Stopping the preview shall close the
   server, release the engine and stop the service, while the
   published site stays.
-- EX-6 :: The preview shall serve the site folder it published: static
-  files, a folder path answering its =index.html=, the rest 404, no
-  caching. While the preview is served, the model files shall be
-  watched the walk the model folder is read by (sorted, hidden files
-  and folders skipped): any change republishes — where a change is
-  what the engine's own reading finds: the watched files' contents
-  (the model's and the macros plugins', EX-7), which the engine keeps
-  across publishes. A watcher tick whose watched contents are as the
-  last attempt saw them is reported (=site unchanged=) and publishes
-  nothing — the engine keeps, across publishes, the client it dials
-  with, those contents, and the manifest its last full publish wrote;
-  a first publish and an explicit one (EX-11's command) are never
-  skipped, and a restart forgets the kept state. A failed republish
-  keeps the published site and reports its model errors, and only the
-  first publish can fail the preview (CLI-11's rules). The model
-  folder is the =modelDir= setting's, relative to the workspace, and
-  its default is the workspace folder itself, so the workspace's every
+- EX-6 :: The preview shall serve the site folder its index build
+  wrote (DP-1): static files, a folder path answering its
+  =index.html=, a page path serving the shell (the pages are never
+  written), the page endpoint and the store's routes beside them
+  (DP-2, DP-9), the rest 404, no caching. While the preview is served,
+  the model files shall be watched the walk the model folder is read
+  by (sorted, hidden files and folders skipped): any change rebuilds
+  the index (DP-5) — where a change is what the engine's own reading
+  finds: the watched files' contents (the model's and the macros
+  plugins', EX-7), which the engine keeps across builds. A watcher
+  tick whose watched contents are as the last attempt saw them is
+  reported (=site unchanged= — the index build's =index unchanged=)
+  and builds nothing — the engine keeps, across builds, the client it
+  dials with and those contents; a first build is never skipped, and
+  a restart forgets the kept state. A failed rebuild keeps the last
+  good index and reports its model errors, and only the first build
+  can fail the preview (CLI-11's rules, DP-5). The model folder is
+  the =modelDir= setting's, relative to the workspace, and its
+  default is the workspace folder itself, so the workspace's every
   =.sysml= and =.kerml= file is the model.
 - EX-7 :: The engine shall load the workspace's own macros: the
   directory the =macrosDir= setting names (default =macros=), every
@@ -474,8 +511,13 @@
   later snapshot absorbs. The start's steps and the session are
   measured: =server started= and =engine booted= carry their
   =duration= (DEBUG), and =preview stopped= carries the session's
-  totals — publishes, failures, the ticks skipped as =site unchanged=,
-  and how long the preview served.
+  totals — builds, failures, the ticks skipped as =site unchanged= or
+  =index unchanged=, and how long the preview served. In the dynamic
+  mode there is no batch conversion to count: the index build is the
+  bulk stage (=index built=, =index rebuilt= carry the pages), a
+  page's render is one transient =page rendered= record, and the
+  client renderer's acts join the stream through the store's route
+  (DP-8) with message names the panel reload never triggers on.
 - EX-9 :: The preview shall render the views =sysml-view= names (MC-21),
   as the command line's publish does: the renderers the Service writes
   (=mermaid=, =plantuml=, =d2=) shall render in the engine — they are
@@ -503,19 +545,105 @@
 - EX-11 :: The preview shall update the page of the active editor's
   document on the user's command (=Sysml-Preview: Update Current
   Page=): the page the manifest resolves for the document and its
-  caret, published alone — the tree is built whole (the sidebar is
-  every element's, SB-12), the one page is converted and merge-written
-  into the marked site folder (CLI-13's rules: an unknown name is
-  reported and the attempt failed; a pageless element warns and writes
-  nothing), and the manifest is rewritten complete — the published
-  page's entry refreshed in the pages of the last full publish, which
-  the engine keeps across publishes, so the sync (EX-2, PT-7) reads a
-  manifest that still describes every page the site serves. The
-  success record is =site republished= carrying =page=, the element's
-  qualified name. The auto republish (EX-6) continues beside it: the
-  rest of the site is the last full publish's, on the user's word —
-  a page the command writes carries the names-only sidebar (SB-12)
-  until the next full publish rewrites it.
+  caret, rendered alone over the served index (DP-2) — the qualified
+  name resolved against the whole tree, an unknown name reported and
+  the attempt failed, a pageless element warned and rendered nothing
+  (CLI-13's rules) — the page's cached rendering dropped and
+  re-rendered, the manifest untouched (the pages are never written,
+  DP-1). A preview that is not running is started by the command, its
+  first build the whole site's. The success record is =page rendered=
+  carrying =page=, the element's qualified name. The static
+  merge-write machinery and the names-only sidebar it carried (SB-12)
+  stay the command line's =-page= (CLI-13).
+
+* Dynamic preview
+- DP-1 :: A preview start shall build only the index: the model parsed,
+  the tree built whole, the registry with the macros and the plugins
+  loaded, the titles and locations read, and the site folder written
+  with the shell, the stylesheets and scripts, the icon fonts the
+  tree's pages show (SB-7, SB-8), the figure pages' mermaid asset
+  (MC-25 — the payload's raw-body markers), =index.json= (the payload,
+  DS-6), =site.json= (the manifest, PT-7) and the marker. The pages
+  shall never be written: every page path serves the shell, and the
+  shell's body is empty until a page is asked for. The index build's
+  title macros run at index time, so the plugins must be on the
+  registry first (MC-35): a plugin that raises fails the index build,
+  the failure rules the publish's own (CLI-11) — a first build's
+  failure fails the preview, a later one keeps the last good index,
+  whose model stays open so the served pages still render.
+- DP-2 :: A page shall be produced on demand: the preview server's page
+  endpoint (=page/<qualified name>?v=<hash>) answers one page's
+  PageResult (DS-6), rendered on the context the index build shares
+  (MC-3), deduped per render (MC-7), located while its representations
+  convert (MC-19). The qualified name resolves against the whole tree;
+  an unknown name is reported and the attempt failed, a pageless
+  element warns and answers no page (CLI-13's rules). A page shall be
+  cached by model hash and qualified name; the update command's render
+  drops the cache first (EX-11). A shell asking with a hash that is not
+  the served one shall be answered =409=, and shall reload the index as
+  it now is.
+- DP-3 :: The two contracts shall be JSON and additive: the index
+  payload — the tree as the sidebar reads it (the assigned titles as
+  text, the names, the site paths, the hrefs from the site root, the
+  icons, the empty-page class), every page's manifest fields (element,
+  PT-7's file and line) and its representations (id, owner, body) — and
+  one page's PageResult (DS-6). Their shapes shall be pinned by
+  contract tests.
+- DP-4 :: The versioning shall key on the model hash the parse reports,
+  and every engine that parses the model shall name its documents the
+  same way — the workspace-relative model dir — because the hash covers
+  the documents' names: the same bytes under different paths parse to
+  different hashes. The invariant shall be pinned by a test.
+- DP-5 :: The watcher shall rebuild the index on a change (EX-6's skip
+  rules: =index unchanged= when the watched contents match); the bodies
+  stay lazy and cached by model hash. A failed rebuild keeps the last
+  good index — its files and its open model — while it reports
+  (CLI-11); the panel follows every =index built=, =index rebuilt= and
+  =page rendered= record (EX-2).
+- DP-6 :: The client renderer (DS-7) shall be governed by the
+  =clientRenderer= setting: =auto= (the default — the worker boots the
+  engine in the webview eagerly and renders the pages there, the page
+  endpoint answering when the worker is not ready; a worker that fails
+  — its boot, its creation, its crash — is dropped for the shell's
+  life, one boot attempt), =browser= (the worker renders, no
+  fallback), =server= (the endpoint alone). The worker shall run the
+  same publish loop the extension host's engine runs (DS-6), seeded
+  from the engine files the preview serves, shall build its own index
+  at boot, and shall render a page in milliseconds after it. The
+  shell's controller shall render the worker's answers identically to
+  the endpoint's, and the worker's renders shall be stored by name for
+  the parity harness (DP-10).
+- DP-7 :: The worker's Service calls shall ride a same-origin proxy the
+  preview server forwards (=api/**= to the service's Connect endpoint,
+  =bridge/**= to the renderer bridge, the mount's prefix stripped) — no
+  CORS is asked of the service, any service the preview serves works
+  (a remote one too), and the service's address stays private. The
+  renderer bridge's address travels the manifest (empty in a parity
+  harness, where both engines' program renders fail identically).
+- DP-8 :: The client renderer's acts shall join the records (EX-8,
+  DEBUG): =client engine booted= (the boot's duration) and =client page
+  rendered= (the element and the render's duration), message names the
+  panel reload never triggers on. The boot's phases shall be reported
+  as they happen (the manifest, the files fetched, the module compiled,
+  the VM instantiated, the drivers loaded, the index built, the boot's
+  completion) — a boot that hangs or fails is answered by its last
+  phase.
+- DP-9 :: The client renderer's failures shall have voices: the
+  panel's (its boot, the iframe's load, its errors — one DEBUG record
+  each through postMessage, the channel a webview's CSP cannot take),
+  the page's (a window-error hook in the shell and the controller's
+  guard failures, POSTed to the store the diagnostics read), and the
+  harness's (a wait that times out carries the voices with it). The
+  shell's posted page warnings shall reach the diagnostics (EX-3)
+  through the store's route.
+- DP-10 :: The client renderer shall be gated by a parity harness over
+  the corpus: every documented page of every parsing testdata fixture
+  rendered twice — the browser worker and the server's engine — and
+  compared field by field, the tolerated nondeterminism none within a
+  page (both engines' program renders failing identically, DP-7). It
+  shall skip without Chromium or the service binary, naming why (the
+  Servicetest rule); the default =auto= (DP-6) stands only while the
+  gate is green.
 
 * After MVP
 - AM-1 :: (First step after the MVP.) The =doc= text of an element shall

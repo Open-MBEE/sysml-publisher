@@ -1,13 +1,14 @@
 # Copyright 2026 Petr Mukhachev
 # SPDX-License-Identifier: Apache-2.0
 
-# The dynamic preview's driver (PLAN.md): build_index and render_page,
-# the entry points beside publish — the index built whole and served
-# with the shell (the pages never written), one page rendered on demand
-# over the context the index build shares, the failure rules the
-# publish's (CLI-11: a first failure fails the preview, a later one
-# keeps the last good index — whose model stays open, so the served
-# pages still render). The driver runs here under real Ruby against the
+# The dynamic preview's driver (DP-1, DP-2, DP-5): build_index and
+# render_page, the entry points beside publish — the index built whole
+# and served with the shell (the pages never written), one page
+# rendered on demand over the context the index build shares, the
+# failure rules the publish's (CLI-11: a first failure fails the
+# preview, a later one keeps the last good index — whose model stays
+# open, so the served pages still render). The driver runs here under
+# real Ruby against the
 # real service, the plain-Ruby path the WASM engine's own.
 require_relative "test_helper"
 

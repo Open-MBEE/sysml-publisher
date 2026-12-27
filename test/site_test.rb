@@ -367,7 +367,7 @@ module SysmlPublisher
       end
     end
 
-    # The dynamic preview's index payload (PLAN.md): the tree as the
+    # DP-3's payload contract (the index payload, DS-6): the tree as the
     # sidebar reads it — the assigned titles (PG-8, PG-9) as plain
     # text, the icons, the site-root hrefs — with every page's manifest
     # fields (element, PT-7's file/line) and its representations'

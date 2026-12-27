@@ -30,32 +30,37 @@ needs no Ruby, no gems and no launcher. What the machine does need:
 
 Everything else — mermaid, plantuml, d2 — needs no program.
 
-`Sysml-Preview: Preview Site` publishes the workspace's model and serves the
-site on a port it picks; `Sysml-Preview: Stop Preview` and `Sysml-Preview: Restart
-Preview` manage the preview, and the status bar shows its state — and the
-publish's progress (EX-8): while a publish runs, the item counts the pages
-converted against the tree's total (`SysML 23/75`), back to the state's form
-when the publish ends. The
-preview panel opens beside the editor once the site is served: the page
+`Sysml-Preview: Preview Site` builds the preview's index and serves the
+site on a port it picks — the shell is served at once, the sidebar
+immediate, and the pages render on demand from the page endpoint as you
+navigate them (PLAN.md's dynamic preview): the pages are never written,
+a saved model rebuilds the index (a save that changes no watched file's
+contents builds nothing — the engine compares what it read last time,
+reports `site unchanged` or `index unchanged`, and skips, EX-6), and
+the panel follows the rebuild. The pages render in the preview's own
+webview by default (`clientRenderer: auto`): a worker of the panel's
+boots the same engine over the engine files the preview serves and
+renders there, falling back to the page endpoint when it fails (one
+attempt per shell); the worker dials the SysML service and the renderer
+bridge through the preview's own origin, so no CORS is asked of the
+service. `Sysml-Preview: Stop Preview` and `Sysml-Preview: Restart
+Preview` manage the preview, and the status bar shows its state. The
+preview panel opens beside the editor once the index is built: the page
 of the active editor's document, following the caret through the site
 manifest (`site.json`, PT-7) — a file that documents several elements
-changes page as the caret moves among them; a republish re-syncs, and
+changes page as the caret moves among them; a rebuild re-syncs, and
 the pane is never left stale: when no model editor resolves — the
 preview itself in focus, say — the panel reloads the page it shows.
 `Sysml-Preview: Reveal Current Page` points the panel at the active document's
 page (or starts the preview first). `Sysml-Preview: Update Current Page`
-(EX-11) publishes just that page on the user's word: the tree is built
-whole, the one page is converted and merge-written into the served
-site, the manifest stays complete — and the auto republish continues
-beside it, the rest of the site being the last full publish's. The
+(EX-11) re-renders just that page on the user's word over the served
+index. The
 model's errors and warnings
-land in the Problems panel: a successful publish shows that publish's
-own warnings — a page update replaces its own page's and keeps the
-others' — a failed republish adds its model errors beside the last
-good publish's warnings, since the published site stays (CLI-11's
-rules, the engine's own). A save that changes no watched file's
-contents publishes nothing: the engine compares what it read last
-time, reports `site unchanged`, and skips (EX-6).
+land in the Problems panel: the index build's warnings show whole — a
+page's own arrive when it is rendered and replace that page's, keeping
+the others' (EX-3) — a failed rebuild adds its model errors beside the
+last good index's warnings, since the served site stays (CLI-11's
+rules, the engine's own).
 
 Settings:
 
@@ -89,6 +94,11 @@ Settings:
   drawio rendering as SVG; a machine without draw.io shows the
   rendering's source, as the command line does (the command line's
   `-drawio`).
+- `sysml-preview.clientRenderer` — where the pages render: `auto`
+  (the default — the webview's worker renders, the page endpoint
+  when it fails), `browser` (the worker renders, no fallback),
+  `server` (the endpoint renders everything; no worker, no second
+  engine in the panel). A settings change takes a restart.
 - The preview renders the model's views (EX-9, EX-10) as the
   published site does: the renderers that need no program (mermaid,
   plantuml, d2) render in the engine, the page's mermaid.js drawing
