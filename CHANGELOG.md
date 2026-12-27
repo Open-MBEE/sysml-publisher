@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 — 2026-12-27
 
 ### Fixed
 - Clicking a page in the sidebar renders it (DP-6): the shell's
