@@ -51,7 +51,7 @@ const engineFiles = walk(path.join(EXT, "ruby"), path.join(EXT, "ruby"))
 // harness's first run's lesson; the extension's own service.ts drains
 // its service's log for the same reason). Stdout is drained after the
 // address's first line, for the same reason.
-const service = cp.spawn(SERVICE, ["-port", "0", "-report-address", "-health-port", "0"],
+const service = cp.spawn(SERVICE, ["-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"],
   { stdio: ["ignore", "pipe", "ignore"] });
 const api = await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("no address in 60s")), 60_000);

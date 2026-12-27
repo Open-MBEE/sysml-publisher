@@ -18,7 +18,7 @@ const { startServer } = await import(path.join(EXT, "out", "src", "serve.js"));
 // The service: the binary the extension's setting names, run the way
 // Service.serve runs it, the first stdout line the address to dial.
 const service = cp.spawn("/home/pete/go/bin/sysml-grpc",
-  ["-port", "0", "-report-address", "-health-port", "0"],
+  ["-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"],
   { stdio: ["ignore", "pipe", "pipe"] });
 const address = await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("no address in 60s")), 60_000);

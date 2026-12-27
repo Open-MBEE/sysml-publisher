@@ -31,7 +31,7 @@ if (!fs.existsSync(SERVICE)) {
 }
 
 const service = cp.spawn(SERVICE,
-  ["-port", "0", "-report-address", "-health-port", "0"],
+  ["-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"],
   { stdio: ["ignore", "pipe", "ignore"] });
 const api = await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error("no address in 60s")), 60_000);

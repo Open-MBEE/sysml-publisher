@@ -11,9 +11,10 @@ module SysmlPublisher
   # (CLI-9) and the tests' service helper both come here. It finds a
   # sysml-grpc on PATH, or builds one from the OpenSysML checkout
   # ($OPENSYSML_DIR, default ../sysmlv2/OpenSysML beside this project), runs
-  # it with `-port 0 -report-address -health-port 0`, and answers the
-  # address it reports — after a probe, so a service that starts but cannot
-  # serve fails here, with its stderr beside the message.
+  # it with `-port 0 -report-address -health-port 0 -host 127.0.0.1`, and
+  # answers the address it reports — after a probe, so a service that
+  # starts but cannot serve fails here, with its stderr beside the
+  # message.
   module Service
     module_function
 
@@ -92,7 +93,11 @@ module SysmlPublisher
     def serve(bin)
       r, w = IO.pipe
       er, ew = IO.pipe
-      cmd = [bin, "-port", "0", "-report-address", "-health-port", "0"]
+      # -host 127.0.0.1: the empty default makes the service resolve the
+      # string "localhost" (a Go resolver lookup), which fails where
+      # /etc/hosts carries no localhost and DNS is unreachable; the
+      # explicit loopback binds the same interface without a lookup.
+      cmd = [bin, "-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"]
       pid = Process.spawn(*cmd, out: w, err: ew)
       w.close
       ew.close

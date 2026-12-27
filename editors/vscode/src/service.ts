@@ -2,7 +2,8 @@
 // The SysML service the extension starts (EX-5): the sysml-grpc binary
 // the sysmlGrpcPath setting names (a path, or a name looked up on
 // PATH), run with kernel-chosen ports — `-port 0 -report-address
-// -health-port 0` — whose first stdout line is the address to dial.
+// -health-port 0 -host 127.0.0.1` — whose first stdout line is the
+// address to dial.
 // The shape is the command line's `-api local` (Service.serve in the
 // Ruby side): a stopped service is stopped hard (TERM, then KILL), and
 // its log is kept draining so it never blocks writing it.
@@ -61,7 +62,10 @@ function registerExitHook(child: ChildProcess): void {
 // fails with the service's stderr beside the message.
 export async function startService(setting: string): Promise<SysmlService> {
   const binary = await resolveBinary(setting);
-  const child = spawn(binary, ["-port", "0", "-report-address", "-health-port", "0"], {
+  // -host 127.0.0.1: the empty default resolves "localhost" (a Go
+  // resolver lookup) and fails where /etc/hosts has no localhost; the
+  // explicit loopback binds the same interface without a lookup.
+  const child = spawn(binary, ["-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"], {
     stdio: ["ignore", "pipe", "pipe"],
   });
   registerExitHook(child);

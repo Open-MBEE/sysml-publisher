@@ -1,22 +1,71 @@
 # Copyright 2026 Petr Mukhachev
 # SPDX-License-Identifier: Apache-2.0
 
-.PHONY: vscode-build vscode-package test vscode-test vscode-test-unit vscode-test-integration
+# Every test suite is reachable from here (AGENTS.md §2, §8). Most need a
+# sysml-grpc: the helpers find one on PATH or build one from the OpenSysML
+# checkout, and a suite with nothing to dial skips naming the reason. The
+# parity corpus and the probes also need Chromium; they skip without it
+# (SYSML_CHROMIUM names another).
 
+.PHONY: test test-ruby test-unit test-parity test-probes test-integration \
+        vscode-build vscode-assets vscode-package vscode-test \
+        vscode-test-unit vscode-test-integration
+.NOTPARALLEL:
+
+# Everything, cheapest first: the unit tests, the Ruby suite, the parity
+# corpus, the probes, the integration suite last (it opens a VS Code
+# window).
+test: test-unit test-ruby test-parity test-probes test-integration
+
+# The Ruby suite: Minitest over the real stack — the fixtures parsed by a
+# real sysml-grpc, rendered by the Ruby Asciidoctor (a sysml-grpc is
+# started or found; nothing to obtain, the suite skips naming the reason).
+test-ruby:
+	bundle exec rake test
+
+# The extension's unit tests: plain node, no service.
+test-unit:
+	cd editors/vscode && npm run test:unit
+
+# The parity corpus: every documented page of every parsing fixture
+# rendered twice — the browser worker and the Ruby driver — and compared
+# field by field. The worker boots from ruby/, so the assets must be
+# current.
+test-parity: vscode-assets
+	cd editors/vscode && npm run test:parity
+
+# The headless probes: the worker's boot, the shell's wiring, the panel's
+# reloads, the user's click flow — each against a service of its own, no
+# VS Code window. They skip without Chromium (SYSML_CHROMIUM names
+# another), and the worker boots from ruby/, so the assets must be
+# current.
+test-probes: vscode-assets
+	cd editors/vscode && node scripts/boot-probe.mjs
+	cd editors/vscode && node scripts/wiring-probe.mjs
+	cd editors/vscode && node scripts/panel-probe.mjs
+	cd editors/vscode && node scripts/click-probe.mjs
+
+# The integration suite: the real VS Code window over the real stack.
+# SYSML_TEST_WEBVIEW=1 turns the client-renderer test on, and the
+# workspace's settings and the stale records go first, so a leaked one
+# cannot skew the run. test:integration rebuilds the bundle and the
+# assets itself — a stale dist/ or ruby/ is never the problem.
+test-integration:
+	rm -f editors/vscode/test-workspace/.vscode/settings.json \
+	      /tmp/sysml-preview-records-*.jsonl \
+	      editors/vscode/test-results.json
+	cd editors/vscode && SYSML_TEST_WEBVIEW=1 npm run test:integration
+
+# The npm-shaped targets, kept: what each wraps, singly.
 vscode-build:
 	cd editors/vscode && npm run build
+
+vscode-assets:
+	cd editors/vscode && npm run assets
 
 vscode-package:
 	cd editors/vscode && npm run package
 
-# The Ruby suite: Minitest over the real stack (a sysml-grpc is started
-# or found; nothing to obtain, the suite skips naming the reason).
-test:
-	bundle exec rake test
-
-# The extension's suite: unit in plain node, then integration over the
-# real stack (test:integration rebuilds the bundle and the assets
-# first — a stale dist/ or ruby/ is never the problem).
 vscode-test:
 	cd editors/vscode && npm test
 

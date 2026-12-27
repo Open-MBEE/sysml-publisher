@@ -37,6 +37,12 @@
   site's marker is replaced, as before (CLI-4). A crash between the
   swap's two renames can leave the old folder beside a missing site;
   the next run writes a fresh one.
+- The local service starts against the new sysml-grpc builds: the
+  service binds by resolving the string `localhost` now, which fails
+  where `/etc/hosts` carries no localhost entry and DNS is unreachable.
+  The launchers — `-api local`, the tests and the extension's preview —
+  pass `-host 127.0.0.1` explicitly: the same loopback bind, without
+  the lookup.
 
 ### Added
 - The preview is dynamic (PLAN.md): a preview start builds only the
@@ -133,8 +139,20 @@
   the box emptied shows the whole tree again. The box is the tree
   widget's filter, wired to it, and is not there while the page's
   script does not run.
+- `make test` reaches every suite from the repo root — the extension's
+  unit tests, the Ruby suite, the parity corpus, the headless probes and
+  the integration suite — with one target each (`make test-ruby`, …).
+  `test-parity` and `test-probes` rebuild the `ruby/` assets first;
+  `test-integration` sets `SYSML_TEST_WEBVIEW=1` (the client-renderer
+  test) and clears the test workspace's settings and the stale records
+  first.
 
 ### Changed
+- The verified sysml-grpc build is the nightly past v0.14.1
+  (`v0.14.1-1308-gb39cbbc237`; was the nightly of 2026-12-15,
+  `d46482e3e4`): the full suite — the Ruby tests, the parity corpus
+  (31 fixtures, 166 pages), the integration suite and the headless
+  probes — passes against it unchanged.
 - The project is Apache License 2.0 (was MIT): the LICENSE is the
   Apache 2.0 text (copyright 2026 Petr Mukhachev), and every
   first-party source file carries its SPDX line.

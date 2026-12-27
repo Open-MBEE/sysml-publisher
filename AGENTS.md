@@ -38,8 +38,16 @@ bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT]
 bundle install              # the gems, into vendor/bundle
 bin/sysml-publish -api localhost:50051   # ./model -> ./site, parsed by the service
 bin/sysml-publish -api local             # or: the tool starts and stops its own
+make test                   # every suite: unit, ruby, parity, probes, integration
 bundle exec rake test       # spawns a sysml-grpc, runs the fixtures through it
 ```
+
+`make test` runs every suite through one entry point, cheapest first;
+`make test-ruby`, `test-unit`, `test-parity`, `test-probes` and
+`test-integration` run one each. `test-parity` and `test-probes` rebuild
+the `ruby/` assets first; `test-integration` sets `SYSML_TEST_WEBVIEW=1`
+(the client-renderer test) and clears the test workspace's settings and
+the stale records first.
 
 - **A sysml-grpc service is needed to run and to test.** `-api local`
   starts one of the run's own — from `PATH` or built from the OpenSysML
@@ -47,8 +55,9 @@ bundle exec rake test       # spawns a sysml-grpc, runs the fixtures through it
   that logic, shared with the tests. Or start one yourself
   (`go run ./cmd/sysml-grpc` in the OpenSysML checkout serves gRPC,
   gRPC-Web and Connect on `localhost:50051`, or
-  `sysml-grpc -port 0 -report-address -health-port 0` to let the kernel
-  choose a port and print it) and name it with `-api`. The tests get theirs
+  `sysml-grpc -port 0 -report-address -health-port 0 -host 127.0.0.1`
+  to let the kernel choose a port and print it) and name it with `-api`.
+  The tests get theirs
   from `test/servicetest.rb` and skip when it cannot be obtained. A service
   that cannot be reached, started, or lacks a capability the tool needs, is
   a runtime failure (ER-1), never a usage error.
@@ -748,8 +757,8 @@ What is worth knowing to change it:
   folder itself; macrosDir, port — port 0 means the kernel picks, so
   CLI-11's port-0 refusal stays; verbose), starts the service (`src/service.ts`:
   the Ruby `Service.serve`'s shape — spawn with `-port 0
-  -report-address -health-port 0`, the first stdout line is the
-  address, TERM then KILL on stop), preflights it with plain
+  -report-address -health-port 0 -host 127.0.0.1`, the first stdout
+  line is the address, TERM then KILL on stop), preflights it with plain
   `node:http` (any HTTP answer counts; a dead address fails as a
   message), serves the site folder (`src/serve.ts`), boots the VM, and
   builds the dynamic preview's index (PLAN.md): the shell is the site
@@ -1017,8 +1026,9 @@ What the suite is:
   else `Service.start` — a `sysml-grpc` found on `PATH`, or one built
   from the OpenSysML checkout (`$OPENSYSML_DIR`, default
   `../sysmlv2/OpenSysML` beside this repo) and run with
-  `-port 0 -report-address -health-port 0` — the logic the CLI's
-  `-api local` runs. One service per test process, shared by its tests;
+  `-port 0 -report-address -health-port 0 -host 127.0.0.1` — the logic
+  the CLI's `-api local` runs. One service per test process, shared by
+  its tests;
   every load and every run takes its `-api` from it. Nothing to obtain →
   the test **skips**, and the skip names the reason, so a CI run without
   a service is visible, not silent.
@@ -1082,11 +1092,12 @@ since closed):
 sysml-grpc; `connect_client.rb` over the same service's Connect surface,
 plain HTTP + JSON, DS-5):
 
-- The tool pins OpenSysML behaviour to a verified build — the nightly of
-  2026-12-15 (`d46482e3e4`) since then; earlier, `v0.13.0` — but has no
-  library dependency on
-  it: the *service* is OpenSysML, and a user may run one built from any
-  tree. The capability preflight (`model_folder`) catches a service
+- The tool pins OpenSysML behaviour to a verified build — the nightly
+  past `v0.14.1` (`v0.14.1-1308-gb39cbbc237`) since 2026-12-27; earlier,
+  the nightly of 2026-12-15 (`d46482e3e4`), and before that `v0.13.0` —
+  but has no library dependency on it: the *service* is OpenSysML, and a
+  user may run one built from any tree. The capability preflight
+  (`model_folder`) catches a service
   missing what the client assumes; wire semantics beyond that
   (diagnostic naming, positional names, implicit members) are observed,
   not specified — §13 lists them one by one.
@@ -1385,11 +1396,13 @@ the version, what was seen, how to reproduce it, and the workaround used
 here. Add an entry whenever a new one is found; mark it **fixed in <version>**
 rather than deleting it, and drop the workaround once a newer OpenSysML tag
 carries the fix and the tool requires it. The tool verified its reads
-against `v0.13.0` (2026-12-09) and, since 2026-12-15, against the nightly
-of that date (`d46482e3e4`, the nightly of 2026-12-13's tree 626 commits
-on) — there is no library dependency on it: the *service*
-is OpenSysML, and the tool's reads were verified against a service built
-from those builds. Entries marked "develop" were found against the develop tree
+against `v0.13.0` (2026-12-09), then against the nightly of 2026-12-15
+(`d46482e3e4`, the nightly of 2026-12-13's tree 626 commits on), and,
+since 2026-12-27, against the nightly past `v0.14.1`
+(`v0.14.1-1308-gb39cbbc237`) — there is no library dependency on it: the
+*service* is OpenSysML, and the tool's reads were verified against a
+service built from those builds. Entries marked "develop" were found
+against the develop tree
 the tag grew from. Every entry was re-checked against `v0.13.0` on
 2026-12-09; each says what that re-check found, and the workarounds still
 pass the tests.
