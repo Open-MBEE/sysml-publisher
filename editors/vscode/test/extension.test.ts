@@ -517,7 +517,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     console.log("[test] the command started a stopped preview");
   });
 
-  test("the client renderer boots in the webview's worker and its render matches the server's (M2's spike)", async function () {
+  test("the client renderer boots in the webview's worker and its render matches the server's (auto, M3)", async function () {
     // The webview's worker boots the engine inside this test
     // instance's panel — the boot the headless probe proves, through
     // the panel's plumbing. Run it when asked (SYSML_TEST_WEBVIEW=1):
@@ -531,7 +531,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
     const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
-    await cfg.update("clientRenderer", "browser", vscode.ConfigurationTarget.Workspace);
+    await cfg.update("clientRenderer", "auto", vscode.ConfigurationTarget.Workspace);
     try {
       await vscode.commands.executeCommand("sysml-preview.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
