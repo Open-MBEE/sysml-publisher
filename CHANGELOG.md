@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Fixed
+- A rebuild keeps the page the user is on (EX-2): the panel reloaded
+  the landing on every rebuild, because it tracked only the
+  navigations it drove itself — the page the user clicked to inside
+  the shell was invisible to it, and a rebuild sent them back to the
+  empty shell. The shell reports its location to the panel now
+  (postMessage, the channel a webview's CSP cannot take) on every
+  navigation, the panel tracks it, and the rebuild's reload lands on
+  that page. The panel's message channel also registers once per
+  panel, not once per load — a handler per load multiplied.
 - The filter's match highlight shows again (SB-10): the tree widget's
   own highlight was stamped into the title span the sidebar's script
   replaces, and was gone since the widget took the tree over. The

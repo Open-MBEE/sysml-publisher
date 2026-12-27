@@ -161,3 +161,24 @@ export function resolvePage(m: Manifest, file: string, line?: number, root?: str
   }
   return best ?? same[0];
 }
+
+// hrefFromPathname converts the shell's reported pathname — "/P/Wheel/",
+// "/index.html", "/" — to the manifest-href form the panel tracks
+// ("P/Wheel/index.html", ""). A pathname it cannot decode answers "",
+// the landing: the reload lands somewhere sane rather than nowhere.
+export function hrefFromPathname(pathname: string): string {
+  let p: string;
+  try {
+    p = decodeURIComponent(pathname);
+  } catch {
+    return "";
+  }
+  if (p === "/" || p === "") {
+    return "";
+  }
+  const segs = p.replace(/^\/+/, "").replace(/\/+$/, "");
+  if (segs === "" || segs === "index.html") {
+    return "";
+  }
+  return segs.endsWith("index.html") ? segs : `${segs}/index.html`;
+}

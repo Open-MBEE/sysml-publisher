@@ -416,7 +416,11 @@
   otherwise: the refresh is never left to the editor's sync, and a
   republish is never on display stale. In the dynamic mode the
   refresh is the shell's index refetch — the tree cache's update on
-  reload.
+  reload — and it lands on the page the shell last reported: the
+  shell shall tell the panel where it is (its pathname, postMessage —
+  the channel a webview's CSP cannot take) on every navigation, and
+  the panel shall track it, so a rebuild never sends the user back to
+  the empty shell from a page they had open.
 - EX-3 :: The run's log records shall become diagnostics on the model
   documents: =model error= as errors, =model warning= and macro
   warnings as warnings, each at the file and line the record names

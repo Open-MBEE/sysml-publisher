@@ -11,6 +11,8 @@
 
 import * as vscode from "vscode";
 
+import { hrefFromPathname } from "./manifest";
+
 export class PreviewPanel {
   private panel?: vscode.WebviewPanel;
   private baseUrl?: string;
@@ -44,6 +46,21 @@ export class PreviewPanel {
         this.panel = undefined;
       }
     });
+    // The message channel registers once per panel: a handler per
+    // render would multiply — every load re-renders the HTML, and a
+    // note or an href report would land N times by the Nth load.
+    panel.webview.onDidReceiveMessage((m: { sysmlPanel?: unknown; sysmlPanelHref?: unknown }) => {
+      if (typeof m.sysmlPanel === "string") {
+        this.onNote?.(m.sysmlPanel);
+      }
+      if (typeof m.sysmlPanelHref === "string") {
+        // The shell's report of where it is (EX-2): the panel tracks
+        // the page the user is on, so a rebuild's reload lands on that
+        // page — never on the landing's empty shell.
+        this.currentHref = hrefFromPathname(m.sysmlPanelHref);
+        this.onNote?.(`iframe at ${m.sysmlPanelHref}`);
+      }
+    });
     this.panel = panel;
     this.render(panel, landingUrl(baseUrl));
   }
@@ -73,12 +90,13 @@ export class PreviewPanel {
     this.load(this.currentHref);
   }
 
-  // reloadCurrent re-renders the page the panel shows — the landing
-  // page before any navigation — on the base URL now serving. It is
-  // the republish's refresh (EX-2: after every site published or site
-  // republished record the panel shows the site as it now is), taken
-  // when no model editor resolves to carry the reload: the panel is
-  // never left showing the site as it was.
+  // reloadCurrent re-renders the page the panel shows — the page the
+  // shell last reported (EX-2: the page the panel shows, never the
+  // landing's empty shell), the landing before any navigation — on the
+  // base URL now serving. It is the rebuild's refresh, taken when no
+  // model editor resolves to carry the reload: the panel is never
+  // left showing the site as it was, and the user is never sent back
+  // to the empty shell by a page they had open.
   reloadCurrent(baseUrl: string): void {
     if (!this.panel) {
       return;
@@ -127,18 +145,21 @@ iframe { width: 100%; height: 100%; border: 0; display: block; }</style>
     f.addEventListener("error", () => send("iframe error: " + f.src.slice(0, 100)));
     window.addEventListener("error", (e) => send("webview error: " + (e.message || e.error)));
     window.addEventListener("unhandledrejection", (e) => send("webview rejection: " + String(e.reason)));
+    // The shell's reports (EX-2): where the iframe is — the panel
+    // tracks it, and a rebuild's reload lands on the page the user is
+    // on. The source is validated by shape; the payload one string.
+    window.addEventListener("message", (e) => {
+      const d = e.data as { sysmlPreviewHref?: unknown };
+      if (d && typeof d.sysmlPreviewHref === "string") {
+        try { vscode.postMessage({ sysmlPanelHref: d.sysmlPreviewHref }); } catch (err) {}
+      }
+    });
   } catch (e) {
     // acquireVsCodeApi outside a webview: silent
   }
 </script>
 </body>
 </html>`;
-    panel.webview.onDidReceiveMessage((m: { sysmlPanel?: unknown }) => {
-      const note = (m as { sysmlPanel?: unknown }).sysmlPanel;
-      if (typeof note === "string") {
-        this.onNote?.(note);
-      }
-    });
   }
 }
 
