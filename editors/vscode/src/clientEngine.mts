@@ -38,6 +38,10 @@ interface Manifest {
   modelFiles: string[];
   pluginFiles: string[];
   engineFiles: string[];
+  // renderBridge is the renderer bridge's same-origin path (EX-10) —
+  // /bridge in the product; empty in a harness that wants both
+  // engines' program renders to fail identically (the parity gate).
+  renderBridge?: string;
 }
 
 const enc = new TextEncoder();
@@ -132,7 +136,7 @@ async function boot(): Promise<void> {
     "SYSML_PREVIEW_URL=",
     `SYSML_MACROS_DIR=${manifest.macrosDir}`,
     "SYSML_VERBOSE=1",
-    `SYSML_RENDER_BRIDGE=${origin}/bridge`,
+    `SYSML_RENDER_BRIDGE=${manifest.renderBridge ?? `${origin}/bridge`}`,
   ];
   const wasi = new WASI([], env, [
     new OpenFile(new WasiFile(new ArrayBuffer(0))),

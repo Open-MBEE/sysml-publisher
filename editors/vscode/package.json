@@ -102,6 +102,7 @@
     "typecheck": "tsc --noEmit",
     "compile-tests": "tsc -p ./",
     "test:unit": "node esbuild.test.mjs && mocha out-test/unit/*.test.js",
+    "test:parity": "node scripts/parity.mjs",
     "test:integration": "npm run compile-tests && npm run build && npm run assets && vscode-test",
     "test": "npm run test:unit && npm run test:integration",
     "package": "npm run build && npm run assets && vsce package --no-dependencies"

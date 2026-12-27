@@ -626,6 +626,7 @@ export class PipelineManager implements vscode.Disposable {
         modelFiles: string[];
         pluginFiles: string[];
         engineFiles: string[];
+        renderBridge: string;
       }
     | undefined {
     // auto and browser both boot the worker: the manifest is theirs.
@@ -638,6 +639,7 @@ export class PipelineManager implements vscode.Disposable {
       modelFiles: [...this.snapshotModel(workspace, modelDir).keys()],
       pluginFiles: [...this.pluginPaths(workspace, macrosDir)],
       engineFiles: this.engineFiles(),
+      renderBridge: "/bridge",
     };
   }
 

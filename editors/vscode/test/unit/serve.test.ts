@@ -53,6 +53,7 @@ describe("the preview server's routes", () => {
       modelFiles: ["model/p.sysml"],
       pluginFiles: [],
       engineFiles: [],
+      renderBridge: "/bridge",
     }),
     apiAddress: () => "127.0.0.1:1",
     rendererAddress: () => "127.0.0.1:2",
@@ -137,6 +138,7 @@ describe("the preview server's routes", () => {
       modelFiles: ["model/p.sysml"],
       pluginFiles: [],
       engineFiles: [],
+      renderBridge: "/bridge",
     });
   });
 
