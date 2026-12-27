@@ -9,8 +9,46 @@
   script's link draws the highlight itself now — the label's text
   escaped, what the user typed wrapped in a mark — so model text still
   reaches the page only escaped.
+- A failed write leaves the previous site untouched: a full run stages
+  the whole site in a sibling temp folder and swaps it into place;
+  where the folder itself cannot be moved aside (a mount point, a
+  symlink), it clears the folder's contents and writes in place,
+  keeping the folder and its permissions. Only a folder carrying the
+  site's marker is replaced, as before (CLI-4). A crash between the
+  swap's two renames can leave the old folder beside a missing site;
+  the next run writes a fresh one.
 
 ### Added
+- The preview is dynamic (PLAN.md): a preview start builds only the
+  index — the page tree, the titles, the icons, the manifest — and
+  serves a shell whose body is empty, the sidebar immediate. The pages
+  are never written: their bodies answer from the page endpoint, one
+  page rendered on demand over the context the index build shares, and
+  a shell whose model hash is not the served one is answered 409,
+  reloading the index as it now is. What the preview writes is the
+  shell, the stylesheets and scripts, index.json (the payload the
+  shell's sidebar and the endpoint read), site.json (the manifest,
+  PT-7) and the marker. The watcher rebuilds the index on a change and
+  the panel follows it (EX-2), the bodies staying lazy and cached by
+  model hash. The Problems panel keeps its two sources: the index
+  build's warnings (parse, tree, titles — replaced wholesale) and each
+  rendered page's own (that page's replaced, EX-3). The sidebar's
+  names knob is not locked in the dynamic mode — the index has every
+  title (CLI-13's SB-12 lock stays the single-page run's).
+- The client renderer: the `clientRenderer` setting — `server` (the
+  default; the pages answer from the endpoint), `browser` (the
+  preview's webview boots the engine in a worker of its own — the same
+  driver over a filesystem seeded from the served engine files — and
+  renders the pages there), and `auto` (the worker first, the endpoint
+  when it fails — one attempt per shell; a settings change takes a
+  restart). The worker dials the SysML service through the preview's
+  own origin (`/api/**`) and the renderer bridge through `/bridge/**` —
+  same-origin proxies, so no CORS is asked of the service and its
+  address stays private. A parity harness over the test fixtures gates
+  the default's flip to `auto`; the client's records join the stream
+  as DEBUG records whose names reload nothing (`client engine booted`,
+  `client page rendered`), and the figure pages' mermaid asset ships
+  with the index (MC-25).
 - `sysml-specials-of::[<element>][]` (MC-36): the elements that
   specialize the element the target names — every specialization
   relationship of the model whose general is it, whatever kind (typing,
@@ -20,30 +58,35 @@
   two specialists appears under each. The `kind` attribute narrows the
   kinds shown; `rep` builds each item's text from a representation (as
   the other list macros take it, MC-33).
-- The preview skips a publish that would write the same site (EX-6):
-  the engine keeps across publishes what the model files and the macro
+- The preview skips a build that would write the same site (EX-6):
+  the engine keeps across builds what the model files and the macro
   plugins contained when it last read them, and a watcher tick whose
-  contents match reports `site unchanged` and dials nothing — a no-op
-  save and an editor's rewrite publish nothing. A first publish, the
-  update command, and a page publish never skip; a restart forgets.
-- `Sysml-Preview: Update Current Page` (EX-11): the command publishes
+  contents match reports `site unchanged` — the index build's `index
+  unchanged` — and dials nothing — a no-op save and an editor's
+  rewrite build nothing. A first build and the update command never
+  skip; a restart forgets.
+- `Sysml-Preview: Update Current Page` (EX-11): the command renders
   just the page of the active editor's document and its caret — the
-  tree built whole, the one page converted and merge-written into the
-  served site, the manifest rewritten complete by the engine, which
-  keeps the pages of the last full publish. The success record is
-  `site republished` carrying `page:`; the Problems panel keeps the
-  other pages' warnings and refreshes the updated page's own (EX-3).
-  The auto republish continues beside it. The caret's page resolves
-  against the workspace now (`resolvePage` takes the root the
-  manifest's workspace-relative file entries resolve under) — the
-  extension host's working directory is not the workspace.
-- The preview's progress shows on the status bar (EX-8): the driver's
-  `page tree built` record names the pages a publish is about to
-  convert, each page completing is a `page converted` record at INFO in
-  the engine (DEBUG in the command line's run), and the extension's
-  status bar item counts them — `SysML 23/75` while the publish runs,
-  back to the serving form when it ends. The verbose setting keeps
-  every other DEBUG record.
+  qualified name resolved against the whole tree, the page's cached
+  rendering dropped and re-rendered over the served index; a preview
+  that is not running is started by the command (its first build is
+  the whole site). The success record is `page rendered` carrying
+  `page:`; the Problems panel keeps the other pages' warnings and
+  refreshes the updated page's own (EX-3). The caret's page resolves
+  against the workspace (`resolvePage` takes the root the manifest's
+  workspace-relative file entries resolve under) — the extension
+  host's working directory is not the workspace.
+- The preview's progress shows on the status bar (EX-8): in the
+  dynamic mode there is no batch conversion to count — the index build
+  is the bulk stage, a page's render is one transient `page rendered`
+  record, and the status bar item shows the serving and failed states.
+  A static publish (the command line's run) keeps the count: the
+  driver's `page tree built` record names the pages it is about to
+  convert, each page completing is a `page converted` record at INFO
+  in the engine (DEBUG in the command line's run), and the status bar
+  item counts them — `SysML 23/75` while it runs, back to the serving
+  form when it ends. The verbose setting keeps every other DEBUG
+  record.
 - One page at a time (CLI-13): `-page QN` generates only the page of the
   element the qualified name names — with the landing page, the site's
   full folder structure (no pages in it) and the sidebar as usual, so a
@@ -70,6 +113,9 @@
   script does not run.
 
 ### Changed
+- The project is Apache License 2.0 (was MIT): the LICENSE is the
+  Apache 2.0 text (copyright 2026 Petr Mukhachev), and every
+  first-party source file carries its SPDX line.
 - The catalog (sysml-catalog, MC-24) shows the metadata the view's
   positional attributes name: each positional names a metadata def, and
   when any are given, those defs' attributes alone are the columns — the
