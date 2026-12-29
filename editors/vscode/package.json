@@ -119,6 +119,7 @@
     "typescript": "~5.9.0"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@ruby/3.4-wasm-wasi": "^2.10.1"
   }
 }
