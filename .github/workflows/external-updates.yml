@@ -1,0 +1,140 @@
+# The external updates the package ecosystems cannot see: the sysml-grpc
+# the whole stack is tested against, and the renderer tool versions the
+# pinned OpenSysML build records. A nightly pin is plain text in test.yml
+# to every manifest-reading checker. The renderer pins matter because the
+# service's output is what the publisher renders: its goldens are drawn
+# with a pinned Graphviz, its doc toolchain locks a mermaid (the
+# publisher's vendored one is compared against that), and its plantuml
+# jar version is reported for the record (the publisher shows plantuml
+# as source; the version never enters rendering). All read from the
+# pinned build's own tree, so the references move when the pin moves.
+# The findings ride one issue (assigned, so it notifies); a run with
+# nothing to report closes it with a comment.
+name: external updates
+
+on:
+  schedule:
+    - cron: "0 6 * * 2" # Tuesdays, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the pins and the tips
+        run: |
+          set -euo pipefail
+          findings=0
+          rows=()
+
+          row() { rows+=("| $1 | $2 | $3 | $4 |"); }
+
+          # --- sysml-grpc: the pin in test.yml vs the branches' tips ---
+          # The pin is a Go pseudo-version; its third `-` field is the
+          # short commit hash, which is the identity to compare. Both
+          # jobs must carry the same pin.
+          pins=$(grep -hoE 'OpenSysML/cmd/sysml-grpc@[A-Za-z0-9.-]+' .github/workflows/test.yml | sed 's/.*@//' | sort -u)
+          pinsha=""
+          if [ "$(printf '%s\n' "$pins" | wc -l)" -ne 1 ]; then
+            findings=$((findings+1)); row "sysml-grpc" "—" "—" "test.yml's pins disagree: $pins"
+          else
+            pin=$(printf '%s' "$pins")
+            pinsha=$(printf '%s' "$pin" | cut -d- -f3)
+          fi
+
+          # develop is the nightly line the pin follows (AGENTS.md §13);
+          # main is the release line, reported for the record.
+          for branch in develop main; do
+            tip=$(git ls-remote https://github.com/Open-MBEE/OpenSysML "refs/heads/$branch" | cut -f1)
+            [ -n "$tip" ] || { findings=$((findings+1)); row "sysml-grpc" "$pin" "$branch" "unreadable tip"; continue; }
+            tipsha=${tip:0:12}
+            if [ "$branch" = develop ] && [ -n "$pinsha" ] && [ "$pinsha" != "$tipsha" ]; then
+              findings=$((findings+1))
+              row "sysml-grpc (develop tip)" "$pin" "$tipsha" "the nightly line moved past the pin"
+            elif [ -n "$pinsha" ] && [ "$pinsha" = "$tipsha" ]; then
+              row "sysml-grpc ($branch tip)" "$pinsha" "$tipsha" "matched"
+            else
+              row "sysml-grpc ($branch tip)" "$pinsha" "$tipsha" "differs"
+            fi
+          done
+
+          # --- the pinned build's renderer tool versions ---
+          if [ -n "$pinsha" ]; then
+            base="https://raw.githubusercontent.com/Open-MBEE/OpenSysML/$pinsha"
+
+            # mermaid: the version of record (the root package.json; the
+            # assets test guarantees the vendored file matches it) vs
+            # the one the pinned build's doc toolchain locks.
+            mermaid_p=$(python3 -c "import json; print(json.load(open('package.json'))['dependencies']['mermaid'])")
+            mermaid_o=$(curl -fsSL "$base/scripts/mermaid/package-lock.json" | python3 -c "import json,sys; print(json.load(sys.stdin)['packages']['node_modules/mermaid']['version'])")
+            if [ -n "$mermaid_p" ] && [ -n "$mermaid_o" ] && [ "$mermaid_p" != "$mermaid_o" ]; then
+              findings=$((findings+1))
+              row "mermaid (vendored)" "$mermaid_p" "OpenSysML toolchain $mermaid_o" "mismatch"
+            else
+              row "mermaid (vendored)" "$mermaid_p" "$mermaid_o" "matched"
+            fi
+
+            # dot: the graphviz the CI installs (the distro's candidate,
+            # what test.yml's apt install gets) vs the version the
+            # pinned build's layered goldens are recorded with.
+            sudo apt-get update -qq
+            dot_p=$(apt-cache policy graphviz | sed -n 's/ *Candidate: //p' | cut -d- -f1)
+            dot_o=$(curl -fsSL "$base/internal/ir/view/dot_ortho_test.go" | grep -oE 'pinnedGraphviz = "[^"]+"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+            if [ -n "$dot_p" ] && [ -n "$dot_o" ] && [ "$dot_p" != "$dot_o" ]; then
+              findings=$((findings+1))
+              row "dot (graphviz, CI)" "$dot_p" "OpenSysML goldens $dot_o" "mismatch"
+            else
+              row "dot (graphviz, CI)" "$dot_p" "$dot_o" "matched"
+            fi
+
+            # plantuml: the pinned build's jar, for the record — the
+            # publisher shows plantuml as source, never rendering it.
+            plantuml_o=$(curl -fsSL "$base/scripts/download-doc-pdf-toolchain.sh" | sed -n 's/^PLANTUML_VERSION="\(.*\)"/\1/p')
+            row "plantuml" "source listing only" "OpenSysML jar $plantuml_o" "for the record"
+          else
+            findings=$((findings+1))
+            row "mermaid / dot / plantuml" "—" "—" "unreadable — the service pin itself is in question"
+          fi
+
+          {
+            echo "## External updates"
+            echo
+            echo "Read $(date -u +%F) against the pinned build \`${pin:-unknown}\`."
+            echo
+            echo "| check | publisher | OpenSysML | verdict |"
+            echo "|---|---|---|---|"
+            printf '%s\n' "${rows[@]}"
+            echo
+            echo "$findings finding(s)"
+          } | tee report.md
+          echo "$findings" > findings.txt
+
+      - name: Ride the findings on one issue
+        if: always()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require("fs");
+            const findings = Number(fs.readFileSync("findings.txt", "utf8").trim());
+            const report = fs.readFileSync("report.md", "utf8");
+            const title = "External updates: sysml-grpc and the renderer versions";
+            const opts = { owner: context.repo.owner, repo: context.repo.repo };
+            const issues = await github.paginate(github.rest.issues.listForRepo, { ...opts, state: "open", per_page: 100 });
+            const existing = issues.find((i) => i.title === title && !i.pull_request);
+            if (findings > 0) {
+              const body = "<!-- external-updates-report -->\n" + report + "\n<!-- /external-updates-report -->";
+              if (existing) {
+                await github.rest.issues.update({ ...opts, issue_number: existing.number, body, assignees: ["rolling-robot"] });
+              } else {
+                await github.rest.issues.create({ ...opts, title, body, assignees: ["rolling-robot"] });
+              }
+            } else if (existing) {
+              await github.rest.issues.createComment({ ...opts, issue_number: existing.number, body: `Everything matched on ${new Date().toISOString().slice(0, 10)}.` });
+              await github.rest.issues.update({ ...opts, issue_number: existing.number, state: "closed" });
+            }
