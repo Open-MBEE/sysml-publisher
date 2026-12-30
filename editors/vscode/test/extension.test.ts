@@ -486,7 +486,22 @@ function rmForce(p: string, tries = 6): void {
         "the working plugin's macro is still on the page");
     } finally {
       fs.writeFileSync(model, original);
-      fs.rmSync(macrosDir, { recursive: true, force: true });
+      // The removal waits for the engine's hands to be off the files:
+      // the restored model's republish reads the macros' plugins during
+      // its build, and the build runs on the extension host's single
+      // thread — an open fd outlives the removal's every try until the
+      // build is done (the 2026-12-31 run's ENOTEMPTY, then the
+      // hook's EPERM on greet.rb with the VM's bugreport beside it).
+      // A dead engine is no wait: the removal below does its best.
+      try {
+        const t2 = JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt;
+        await waitFor("the rebuild following the restored model", () => {
+          return JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt !== t2;
+        }, 60000);
+      } catch {
+        // best effort: the engine is not rebuilding; remove anyway
+      }
+      rmForce(macrosDir);
     }
     // The fixed workspace republishes clean: the model restored, the
     // Wheel page's fresh render (the rebuild dropped the page caches)
