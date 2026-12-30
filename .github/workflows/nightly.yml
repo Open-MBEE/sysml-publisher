@@ -24,7 +24,7 @@ jobs:
   vsix:
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The tool's Ruby and its gems, at the repo root where the Gemfile
       # is: the assets step copies the pure-Ruby gems (asciidoctor,
@@ -36,7 +36,7 @@ jobs:
           ruby-version: "3.4"
           bundler-cache: true
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -67,7 +67,7 @@ jobs:
           ls editors/vscode/*.vsix
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sysml-publisher-nightly-${{ github.run_number }}
           path: editors/vscode/*.vsix
