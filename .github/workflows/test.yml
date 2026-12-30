@@ -27,7 +27,7 @@ jobs:
   # The extension's JS side: the typecheck, the bundle, the unit
   # tests — no service needed.
   extension:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +56,7 @@ jobs:
   # The real stack: the Ruby suite, the parity corpus, the probes and
   # the integration suite, all against a service of the pinned build.
   stack:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v4
 
@@ -95,17 +95,19 @@ jobs:
           go install -trimpath \
             github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo "SYSML_SERVICE_BIN=$(go env GOPATH)/bin/sysml-grpc" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: npm ci
         working-directory: editors/vscode
 
       # The parity corpus and the probes drive a headless Chromium;
-      # Playwright's build at the well-known cache, named by
-      # SYSML_CHROMIUM (ubuntu's apt chromium is a snap stub here).
+      # Playwright's build stands in for a distro package (the runner
+      # ships none), named by SYSML_CHROMIUM. 1.66 is the first stable
+      # line whose dependency map covers ubuntu 26.04.
       - name: Install Chromium
         run: |
-          npx -y playwright@1.57.0 install --with-deps chromium
+          npx -y playwright@1.66.1 install --with-deps chromium
           echo "SYSML_CHROMIUM=$(ls "$HOME/.cache/ms-playwright"/chromium-*/chrome-linux*/chrome | head -1)" \
             >> "$GITHUB_ENV"
 
@@ -155,7 +157,7 @@ jobs:
   report:
     needs: [extension, stack]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       pull-requests: write
