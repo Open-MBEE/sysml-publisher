@@ -606,12 +606,16 @@ function rmForce(p: string, tries = 6): void {
       // window into the boot from outside, PLAN.md): the last stored
       // phase names where the boot is when it does not complete. The
       // wait's timeout carries the page's and the panel's voices — the
-      // failure names its layer, not just its wait.
+      // failure names its layer, not just its wait. Each phase's
+      // payload is kept as it passes — the index-built phase carries
+      // the worker's own hash, what a stale answer is judged against.
+      const phases = new Map<string, string>();
       let lastPhase = "";
       try {
         await waitFor("the worker's boot", async () => {
           const r = await getBody(`${url}client-render/_boot`);
           if (r.status === 200) {
+            phases.set((JSON.parse(r.text) as { phase?: string }).phase ?? "", r.text);
             lastPhase = (JSON.parse(r.text) as { phase?: string }).phase ?? "";
             return lastPhase === "booted";
           }
@@ -634,7 +638,19 @@ function rmForce(p: string, tries = 6): void {
       const client = JSON.parse(
         (await getBody(`${url}client-render/${encodeURIComponent("P::Wheel")}`)).text,
       );
-      assert.strictEqual(client.doc.status, "ok", "the worker's render succeeded");
+      // The hashes the answer's staleness rode on: the served shell's
+      // (index.json) against the worker's own (the index-built phase's
+      // servedHash) — a stale answer is one hash not being the other,
+      // and the assert names both instead of leaving the divergence
+      // unnamed.
+      const served = JSON.parse((await getBody(`${url}index.json`)).text) as { modelHash?: string };
+      const built = phases.get("index-built");
+      const servedHash = built
+        ? (JSON.parse(built) as { servedHash?: string }).servedHash ?? "?"
+        : "(no index-built phase)";
+      assert.strictEqual(client.doc.status, "ok",
+        `the worker's render succeeded (the served hash ${served.modelHash ?? "?"}, ` +
+        `the worker's ${servedHash})`);
       console.log(`[test] the worker booted in ${client.bootMs}ms and rendered in ${client.renderMs}ms` +
         `, ${client.records.length} record(s) rode along`);
       // The parity: the worker's page is the page endpoint's, exactly —

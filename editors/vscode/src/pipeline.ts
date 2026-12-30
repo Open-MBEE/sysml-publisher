@@ -698,7 +698,14 @@ export class PipelineManager implements vscode.Disposable {
 
   // snapshotModel is the model files' mtime+size by relative path, the
   // walk ModelFolder reads (CLI-2: sorted, hidden skipped) — the same
-  // rule the command line's watcher polls by.
+  // rule the command line's watcher polls by. The keys are the
+  // worker's manifest's paths: slash-separated whatever the platform,
+  // for they seed the worker's filesystem and name the documents the
+  // model is parsed as — a Windows backslash key seeds a root file
+  // named "model\p.sysml", which the engine reads under that name, and
+  // the document's name being part of the service's model hash, the
+  // worker's hash diverges from the extension host's and every render
+  // answers stale (the Windows run of 2026-12-30).
   private snapshotModel(workspace: vscode.WorkspaceFolder, modelDir: string): Map<string, number> {
     const root = path.join(workspace.uri.fsPath, modelDir);
     const files = new Map<string, number>();
@@ -719,7 +726,8 @@ export class PipelineManager implements vscode.Disposable {
         } else if (/\.(sysml|kerml)$/i.test(e.name)) {
           try {
             const st = fs.statSync(p);
-            files.set(path.relative(workspace.uri.fsPath, p), st.mtimeMs * 4096 + st.size);
+            files.set(path.relative(workspace.uri.fsPath, p).split(path.sep).join("/"),
+              st.mtimeMs * 4096 + st.size);
           } catch {
             // vanished between walk and stat: next tick sees it
           }
@@ -769,7 +777,8 @@ export class PipelineManager implements vscode.Disposable {
         if (e.isDirectory()) {
           walk(p);
         } else if (p.toLowerCase().endsWith(".rb")) {
-          out.add(path.relative(workspace.uri.fsPath, p));
+          // Slash-separated like the model's keys (the worker's seed).
+          out.add(path.relative(workspace.uri.fsPath, p).split(path.sep).join("/"));
         }
       }
     };
