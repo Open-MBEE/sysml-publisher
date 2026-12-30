@@ -44,6 +44,38 @@ jobs:
         run: npm ci
         working-directory: editors/vscode
 
+      # The renderer bridge's unit tests run the machine's own dot and
+      # drawio: Graphviz from the distro, draw.io's desktop export from
+      # its release .deb (its electron wants the runner's display, so
+      # Xvfb stands it one; the env keeps electron's sandbox out of the
+      # way). A runner without a program skips that program's tests,
+      # naming it — the tests do the same rule.
+      - name: Install the layout programs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends graphviz xvfb
+          url=$(curl -fsSL https://api.github.com/repos/jgraph/drawio-desktop/releases/latest \
+            | grep -oE 'https://[^"]+/drawio-amd64-[0-9][^"]*\.deb' | head -1)
+          curl -fsSL -o /tmp/drawio.deb "$url"
+          sudo apt-get install -y /tmp/drawio.deb
+
+      - name: Give the drawio export a display
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 1280x1024x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
+
+      - name: Install the layout programs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install -y graphviz drawio
+          Add-Content $env:GITHUB_PATH "C:\Program Files\Graphviz\bin"
+          Add-Content $env:GITHUB_PATH "C:\Program Files\draw.io"
+          Add-Content $env:GITHUB_ENV "SYSML_DRAWIO=C:\Program Files\draw.io\draw.io.exe"
+
       - name: Typecheck
         run: npx tsc --noEmit
         working-directory: editors/vscode
