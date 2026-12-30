@@ -7,6 +7,10 @@
 # Editor backups
 *~
 
+# npm installs at the root only happen by accident (the package.json
+# there is the vendored assets' versions of record, never a build)
+/node_modules/
+
 # OpenCode session files and temp task/session folders
 .opencode/
 .tmp/

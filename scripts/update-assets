@@ -1,0 +1,38 @@
+#!/bin/sh
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
+
+# Re-vendor the site's browser assets from the versions the root
+# package.json records: each package's tarball comes from the registry,
+# its dist files and licence replace the vendored ones, and every
+# copied file's own version banner must name the manifest's version
+# (the same rule test/assets_test.rb pins from the tests' side).
+# scripts/update-assets re-vendors the tool's own assets
+# (lib/sysml_publisher/assets); scripts/update-assets DIR re-vendors
+# elsewhere — the Dependabot PR's own tree, a checkout's copy.
+set -eu
+cd "$(dirname "$0")/.."
+ASSETS=${1:-lib/sysml_publisher/assets}
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+for pkg in wunderbaum mermaid; do
+  version=$(python3 -c "import json; print(json.load(open('package.json'))['dependencies']['$pkg'])")
+  echo "re-vendoring $pkg $version"
+  mkdir "$TMP/$pkg"
+  curl -fsSL "https://registry.npmjs.org/$pkg/-/$pkg-$version.tgz" -o "$TMP/$pkg.tgz"
+  tar -xzf "$TMP/$pkg.tgz" -C "$TMP/$pkg"
+  case $pkg in
+    wunderbaum)
+      cp "$TMP/$pkg/package/dist/wunderbaum.umd.min.js" "$ASSETS/wunderbaum.umd.min.js"
+      cp "$TMP/$pkg/package/dist/wunderbaum.css" "$ASSETS/wunderbaum.css"
+      cp "$TMP/$pkg/package/LICENSE" "$ASSETS/wunderbaum.LICENSE"
+      grep -qF 'version="v'"$version"'"' "$ASSETS/wunderbaum.umd.min.js"
+      ;;
+    mermaid)
+      cp "$TMP/$pkg/package/dist/mermaid.min.js" "$ASSETS/mermaid.min.js"
+      grep -qF 'version:"'"$version" "$ASSETS/mermaid.min.js"
+      ;;
+  esac
+done
+echo "re-vendored: the banners name the manifest's versions"

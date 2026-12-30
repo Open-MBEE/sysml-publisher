@@ -76,6 +76,18 @@ the stale records first.
 
 ```
 bin/sysml-publish           the launcher (load path + CLI.run)
+package.json, package-lock.json
+                            the vendored browser assets' versions of record
+                            (wunderbaum, mermaid): the files in
+                            lib/sysml_publisher/assets are these packages'
+                            dist outputs, committed. Dependabot watches it
+                            (the root npm ecosystem); its PR's checks fail
+                            until the files are re-vendored to match —
+                            scripts/update-assets does that,
+                            test/assets_test.rb pins the pair.
+scripts/update-assets       the re-vendor of the site's browser assets from
+                            package.json's versions (the registry's
+                            tarballs; the copied banners must name them)
 lib/sysml_publisher/
   cli.rb                    CLI: flags, wiring, messages, exit codes
   config.rb                 the config file: keys, strictness, precedence (CFG-1..CFG-7)
@@ -1110,6 +1122,17 @@ since closed):
    fuzzing of `escape_segment`/`href`/`format_value`.
 
 ## 9. Dependencies and their quirks
+
+**The vendored browser assets** (`wunderbaum`, `mermaid` in
+`lib/sysml_publisher/assets`): their versions of record is the root
+`package.json`, which Dependabot watches (the root npm ecosystem); a
+bump's PR fails its checks until `scripts/update-assets` re-vendors
+the files — `test/assets_test.rb` pins the pair. The renderer tool
+versions the pinned OpenSysML build records (the Graphviz its goldens
+are drawn with, the mermaid its toolchain locks, the plantuml jar) are
+read by the `external-updates` workflow each Tuesday, which also
+watches the service pin against OpenSysML's develop and main tips and
+rides its findings on one assigned issue.
 
 **OpenSysML** (`client.rb` over the generated `grpc/` stubs, dialing
 sysml-grpc; `connect_client.rb` over the same service's Connect surface,

@@ -22,6 +22,23 @@ updates:
         patterns:
           - "*"
 
+  # The site's vendored browser assets (wunderbaum, mermaid): their
+  # versions of record are the root package.json, beside the files'
+  # licences. A bump is not merged until the files are re-vendored to
+  # match — test/assets_test.rb fails the PR until then, and
+  # scripts/update-assets does the re-vendoring.
+  - package-ecosystem: npm
+    reviewers:
+      - "rolling-robot"
+    directory: /
+    schedule:
+      interval: weekly
+      day: tuesday
+    groups:
+      assets:
+        patterns:
+          - "*"
+
   # The extension's npm packages: one PR for everything, dev and
   # production together — each gated by npm run test over the real
   # stack. @types/vscode stays at the engines' floor (1.100.0): raising
