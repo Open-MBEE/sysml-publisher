@@ -1,0 +1,65 @@
+# Dependabot: the repo's three package ecosystems, each checked weekly —
+# spread over the week, so the PRs a check opens do not queue their test
+# runs behind one another. Every PR it opens carries the full suites (the
+# `test` workflow), so an update's verdict is the run's, on both platforms.
+# Version: 2
+version: 2
+
+updates:
+  # The workflows' actions (checkout v7, setup-node v7, cache v6, ...):
+  # one PR for all of them. A major here is a deliberate step — the
+  # node24 lines were chosen (see the test workflow's history) — and the
+  # PR's green run is what proves the step.
+  - package-ecosystem: github-actions
+    reviewers:
+      - "rolling-robot"
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # The extension's npm packages: one PR for everything, dev and
+  # production together — each gated by npm run test over the real
+  # stack. @types/vscode stays at the engines' floor (1.100.0): raising
+  # it raises the API level the extension's minimum VS Code is asked
+  # for, an act of policy, not an update.
+  - package-ecosystem: npm
+    reviewers:
+      - "rolling-robot"
+    directory: /editors/vscode
+    schedule:
+      interval: weekly
+      day: wednesday
+    groups:
+      packages:
+        patterns:
+          - "*"
+    ignore:
+      # The manifest pins it exactly (1.100.0), so Dependabot raises no
+      # PR today; the ignore keeps one from appearing if the pin is
+      # ever loosened to a range.
+      - dependency-name: "@types/vscode"
+
+  # The tool's gems: one PR for the group. google-protobuf is pinned
+  # exactly (4.32.1, the Gemfile's own comment): the gRPC runtime and
+  # the protobuf runtime must agree (AGENTS.md §2), a bump is made
+  # deliberately in the Gemfile and the lock, never by a dependency PR.
+  - package-ecosystem: bundler
+    reviewers:
+      - "rolling-robot"
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday
+    groups:
+      gems:
+        patterns:
+          - "*"
+    ignore:
+      # Same insurance as @types/vscode: no PR while the pin stands,
+      # none if it is ever loosened.
+      - dependency-name: google-protobuf
