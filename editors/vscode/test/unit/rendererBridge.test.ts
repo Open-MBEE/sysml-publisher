@@ -8,11 +8,19 @@
 
 import * as assert from "node:assert";
 import { execFileSync } from "child_process";
+import { existsSync } from "node:fs";
+import * as path from "node:path";
 import { startRendererBridge } from "../../src/rendererBridge";
 
-// onPath answers the program's path, or "" — `which` on Unix, `where`
-// on Windows, its first hit.
+// onPath answers the program's path, or "" — an absolute path names
+// the program itself, its existence the answer (`where` takes a name
+// pattern, and a Windows path with spaces — "C:\Program Files\…" — is
+// its "Invalid pattern" error, not a hit); otherwise `which` on Unix,
+// `where` on Windows, its first hit.
 function onPath(name: string): string {
+  if (path.isAbsolute(name) || name.includes(path.sep)) {
+    return existsSync(name) ? name : "";
+  }
   const lookup = process.platform === "win32" ? "where" : "which";
   try {
     return execFileSync(lookup, [name], { encoding: "utf8" }).trim().split(/\r?\n/)[0] ?? "";
