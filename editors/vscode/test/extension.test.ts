@@ -36,9 +36,12 @@ const manifest = () => path.join(site(), "site.json");
 // checkout's cached build), printed by the helper. No service runs
 // here — starting one is the extension's own act.
 function grpcBinary(): Promise<string> {
+  // `bundle` is a .cmd shim on Windows: Node spawns shell-less only
+  // real executables, so the shim rides the shell there.
   const proc = cp.spawn("bundle", ["exec", "ruby", "-Ilib", "editors/vscode/test/service_binary.rb"], {
     cwd: REPO,
     stdio: ["ignore", "pipe", "pipe"],
+    shell: process.platform === "win32",
   });
   const stderr: string[] = [];
   proc.stderr!.setEncoding("utf8");

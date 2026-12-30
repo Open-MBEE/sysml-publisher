@@ -25,9 +25,12 @@ permissions:
 
 jobs:
   # The extension's JS side: the typecheck, the bundle, the unit
-  # tests — no service needed.
+  # tests — no service needed — on both runners the tests must run on.
   extension:
-    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
@@ -158,11 +161,57 @@ jobs:
             *.log
           if-no-files-found: error
 
+  # The integration suite on Windows: the real VS Code window over the
+  # real stack, no xvfb needed there (the runner has a desktop). This
+  # is where the platform-specific engine paths live — the WASI shim's
+  # file opens, the site write, the binary lookup — which is why it
+  # gets its own job and the Makefile's bash hygiene is not used: the
+  # npm script chain runs directly, a fresh checkout has nothing to
+  # clean, and the service comes from the same pinned nightly, built
+  # as an .exe.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Build the service (the pinned nightly)
+        shell: bash
+        run: |
+          go install -trimpath \
+            github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      - name: Integration tests
+        run: npm run test:integration
+        working-directory: editors/vscode
+        env:
+          SYSML_TEST_WEBVIEW: "1"
+
   # The PR comment: one per PR (matched by a marker), replaced each
   # run, so the conversation carries the latest results without the
   # Checks tab.
   report:
-    needs: [extension, stack]
+    needs: [extension, stack, windows]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     permissions:
@@ -180,6 +229,7 @@ jobs:
           SUITES: ${{ github.workspace }}/summary.md
           EXTENSION: ${{ needs.extension.result }}
           STACK: ${{ needs.stack.result }}
+          WINDOWS: ${{ needs.windows.result }}
         with:
           script: |
             const fs = require("fs");
@@ -189,7 +239,7 @@ jobs:
             const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
               marker,
-              `**Test results** for ${context.sha.slice(0, 7)} — ${tick(process.env.EXTENSION)} extension, ${tick(process.env.STACK)} stack ([the run](${runUrl}))`,
+              `**Test results** for ${context.sha.slice(0, 7)} — ${tick(process.env.EXTENSION)} extension (linux + windows), ${tick(process.env.STACK)} stack, ${tick(process.env.WINDOWS)} windows integration ([the run](${runUrl}))`,
               "",
               table,
               "",
