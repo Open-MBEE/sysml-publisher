@@ -12,7 +12,7 @@ describe("the clientRenderer setting", () => {
   const pkg = JSON.parse(
     fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf8"),
   );
-  const prop = pkg.contributes.configuration.properties["sysml-preview.clientRenderer"];
+  const prop = pkg.contributes.configuration.properties["sysml-publisher.clientRenderer"];
 
   it("offers auto, browser and server, in that order", () => {
     assert.deepStrictEqual(prop.enum, ["auto", "browser", "server"]);

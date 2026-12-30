@@ -55,7 +55,7 @@ jobs:
         working-directory: editors/vscode
 
       # The .vsix carries the packaged version's name
-      # (sysml-preview-<version>.vsix), identical every night; rename it
+      # (sysml-publisher-<version>.vsix), identical every night; rename it
       # with the date, so a nightly is tellable from the release build
       # and from the night before.
       - name: Rename the vsix with the date
@@ -69,14 +69,14 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sysml-preview-nightly-${{ github.run_number }}
+          name: sysml-publisher-nightly-${{ github.run_number }}
           path: editors/vscode/*.vsix
           if-no-files-found: error
 
       # Keep only the last ten nightly artifacts: list the run's
-      # artifacts named sysml-preview-nightly-*, newest first, and
+      # artifacts named sysml-publisher-nightly-*, newest first, and
       # delete everything past the tenth. Other artifacts (a release
-      # run's sysml-preview-vsix) are left alone — the name prefix is
+      # run's sysml-publisher-vsix) are left alone — the name prefix is
       # the nightly's.
       - name: Prune old nightly artifacts (keep 10)
         env:
@@ -85,7 +85,7 @@ jobs:
           KEEP: 10
         run: |
           mapfile -t ids < <(gh api "repos/$REPO/actions/artifacts?per_page=100" --paginate \
-            --jq '.artifacts[] | select(.name | startswith("sysml-preview-nightly-")) | .id')
+            --jq '.artifacts[] | select(.name | startswith("sysml-publisher-nightly-")) | .id')
           echo "nightly artifacts found: ${#ids[@]}"
           for id in "${ids[@]:$KEEP}"; do
             echo "deleting artifact $id"

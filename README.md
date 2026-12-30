@@ -28,16 +28,16 @@ The output is plain HTML and CSS that opens straight from disk.
 
 ### VS Code plugin
 
-The release assets carry `sysml-preview-<version>.vsix`, built by CI from
+The release assets carry `sysml-publisher-<version>.vsix`, built by CI from
 [editors/vscode/](editors/vscode/). Install it from the Extensions view
 (⌘⇧X → "…" → *Install from VSIX*) or:
 
 ```sh
-code --install-extension sysml-preview-0.8.2.vsix
+code --install-extension sysml-publisher-0.8.2.vsix
 ```
 
 In a workspace with a model, its commands are in the Command Palette
-(`Ctrl+Shift+P`, `⌘⇧P` on macOS) under the `Sysml-Preview:` prefix:
+(`Ctrl+Shift+P`, `⌘⇧P` on macOS) under the `Sysml-Publisher:` prefix:
 *Preview Site*, *Stop Preview*, *Restart Preview*, *Reveal Current Page*
 and *Update Current Page* — the preview panel, its restart, and keeping
 the panel and the caret in step with the page you are editing. The
@@ -111,7 +111,7 @@ package Demo {
 }
 ```
 
-![The example in the VS Code extension: the model, the SysML Preview
+![The example in the VS Code extension: the model, the SysML Publisher
 panel with the tree sidebar, and the page of `Pump`](docs/simple-example.png)
 
 The body between `/*` and `*/` is ordinary

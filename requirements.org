@@ -547,7 +547,7 @@
   lifetime is the preview's — every stop closes it beside the service
   and the site server — and its start joins the records (EX-8, DEBUG).
 - EX-11 :: The preview shall update the page of the active editor's
-  document on the user's command (=Sysml-Preview: Update Current
+  document on the user's command (=Sysml-Publisher: Update Current
   Page=): the page the manifest resolves for the document and its
   caret, rendered alone over the served index (DP-2) — the qualified
   name resolved against the whole tree, an unknown name reported and

@@ -748,7 +748,7 @@ Ruby side into `ruby/` — the npm package's own `ruby+stdlib.wasm`
 connectrpc) from the repo's `vendor/bundle`, the tool's `lib/` — and
 the packaged `.vsix` carries it (EX-5: no Ruby, gems or launcher on the
 machine; the sysml-grpc is the extension's own — started and stopped
-with the preview, from the binary `sysml-preview.sysmlGrpcPath`
+with the preview, from the binary `sysml-publisher.sysmlGrpcPath`
 names, the API setting gone).
 What is worth knowing to change it:
 
@@ -859,7 +859,7 @@ What is worth knowing to change it:
   the service binary. The headless probes (`scripts/boot-probe.mjs`,
   `scripts/wiring-probe.mjs`) are the boot's and the shell wiring's
   windows — no VS Code window needed to prove either.
-  **The update command** (EX-11, `Sysml-Preview: Update Current
+  **The update command** (EX-11, `Sysml-Publisher: Update Current
   Page`): the extension resolves the active document's page through
   the manifest (the caret's) and `manager.publishPage` renders it
   alone — the driver resolves the qualified name against the whole

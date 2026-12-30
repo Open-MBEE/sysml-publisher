@@ -1,4 +1,4 @@
-# SysML Preview
+# SysML Publisher
 
 A VS Code extension that previews the [sysml-publish](../../README.md) site
 of a SysML v2 model beside the editor, and reports the model's errors and
@@ -30,7 +30,7 @@ needs no Ruby, no gems and no launcher. What the machine does need:
 
 Everything else — mermaid, plantuml, d2 — needs no program.
 
-`Sysml-Preview: Preview Site` builds the preview's index and serves the
+`Sysml-Publisher: Preview Site` builds the preview's index and serves the
 site on a port it picks — the shell is served at once, the sidebar
 immediate, and the pages render on demand from the page endpoint as you
 navigate them (PLAN.md's dynamic preview): the pages are never written,
@@ -43,7 +43,7 @@ boots the same engine over the engine files the preview serves and
 renders there, falling back to the page endpoint when it fails (one
 attempt per shell); the worker dials the SysML service and the renderer
 bridge through the preview's own origin, so no CORS is asked of the
-service. `Sysml-Preview: Stop Preview` and `Sysml-Preview: Restart
+service. `Sysml-Publisher: Stop Preview` and `Sysml-Publisher: Restart
 Preview` manage the preview, and the status bar shows its state. The
 preview panel opens beside the editor once the index is built: the page
 of the active editor's document, following the caret through the site
@@ -51,8 +51,8 @@ manifest (`site.json`, PT-7) — a file that documents several elements
 changes page as the caret moves among them; a rebuild re-syncs, and
 the pane is never left stale: when no model editor resolves — the
 preview itself in focus, say — the panel reloads the page it shows.
-`Sysml-Preview: Reveal Current Page` points the panel at the active document's
-page (or starts the preview first). `Sysml-Preview: Update Current Page`
+`Sysml-Publisher: Reveal Current Page` points the panel at the active document's
+page (or starts the preview first). `Sysml-Publisher: Update Current Page`
 (EX-11) re-renders just that page on the user's word over the served
 index. The
 model's errors and warnings
@@ -64,16 +64,16 @@ rules, the engine's own).
 
 Settings:
 
-- `sysml-preview.sysmlGrpcPath` — the sysml-grpc the extension starts
+- `sysml-publisher.sysmlGrpcPath` — the sysml-grpc the extension starts
   and stops with the preview: an absolute or workspace-relative path
   to the binary, or a name looked up on `PATH` (default
   `sysml-grpc`). The extension runs it with kernel-chosen ports and
   dials the address it reports; a binary it cannot find or start
   fails the preview with the reason.
-- `sysml-preview.modelDir` — the model folder, relative to the
+- `sysml-publisher.modelDir` — the model folder, relative to the
   workspace (default `.`: the workspace folder itself, every `.sysml`
   and `.kerml` file under it).
-- `sysml-preview.macrosDir` — the directory of Ruby macro plugins,
+- `sysml-publisher.macrosDir` — the directory of Ruby macro plugins,
   relative to the workspace (default `macros`): every `.rb` file in it,
   recursively and sorted, is evaluated with the macros' registry as
   its context, like the command line's `-macros` (MC-35). The macros
@@ -81,20 +81,20 @@ Settings:
   works; a file that raises fails the publish, named by the file; a
   macro that fails mid-render becomes a placeholder and a warning. A
   change to the files is picked up on the next publish.
-- `sysml-preview.port` — the port the preview server listens on
+- `sysml-publisher.port` — the port the preview server listens on
   (default `0`: pick a free one automatically).
-- `sysml-preview.verbose` — the engine's DEBUG records join the run's
+- `sysml-publisher.verbose` — the engine's DEBUG records join the run's
   records when it is set (EX-8): which service served the run (its
   address, version and capabilities, ER-1), slow model reads, and each
   stage's and page's duration.
-- `sysml-preview.dotPath` — Graphviz's dot command, which lays a dot
+- `sysml-publisher.dotPath` — Graphviz's dot command, which lays a dot
   rendering out as SVG: a path or a name looked up on PATH (the
   command line's `-dot`).
-- `sysml-preview.drawioPath` — draw.io's export command, which draws a
+- `sysml-publisher.drawioPath` — draw.io's export command, which draws a
   drawio rendering as SVG; a machine without draw.io shows the
   rendering's source, as the command line does (the command line's
   `-drawio`).
-- `sysml-preview.clientRenderer` — where the pages render: `auto`
+- `sysml-publisher.clientRenderer` — where the pages render: `auto`
   (the default — the webview's worker renders, the page endpoint
   when it fails), `browser` (the worker renders, no fallback),
   `server` (the endpoint renders everything; no worker, no second
@@ -117,7 +117,7 @@ from the repo's `vendor/bundle` (asciidoctor, connectrpc), and the
 tool's `lib/`; it needs a `bundle install` in the repo first.
 
 Packaging: `npm run package` builds, assembles the Ruby side, and
-writes `sysml-preview-<version>.vsix` in this folder — a local install
+writes `sysml-publisher-<version>.vsix` in this folder — a local install
 (`Extensions: Install from VSIX…`) is the way to use it; nothing is
 published to any marketplace (EX-4). The `.vscodeignore` keeps the
 sources, the tests and the development machinery out of the package;
@@ -136,7 +136,7 @@ OpenSysML checkout beside the repo — the integration suite skips and
 says why. Results also land in `test-results.json`.
 
 The packaged artifact itself is verified the same way:
-`SYSML_PREVIEW_VSIX=$PWD/sysml-preview-<version>.vsix npx vscode-test`
+`SYSML_PREVIEW_VSIX=$PWD/sysml-publisher-<version>.vsix npx vscode-test`
 installs the `.vsix` into the downloaded VS Code and runs the same
 integration tests against the installed extension — the payload is
 what is under test, not the dev source.

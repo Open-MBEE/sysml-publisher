@@ -36,8 +36,8 @@ export class PreviewPanel {
       return;
     }
     const panel = vscode.window.createWebviewPanel(
-      "sysmlPreview",
-      "SysML Preview",
+      "sysmlPublisher",
+      "SysML Publisher",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, retainContextWhenHidden: true, enableFindWidget: true },
     );
@@ -119,7 +119,7 @@ export class PreviewPanel {
       return;
     }
     const src = (href === "" ? landingUrl(this.baseUrl) : new URL(href, this.baseUrl).toString()) +
-      `?sysml-preview=${Date.now()}`;
+      `?sysml-publisher=${Date.now()}`;
     this.render(this.panel, src);
   }
 
@@ -149,9 +149,9 @@ iframe { width: 100%; height: 100%; border: 0; display: block; }</style>
     // tracks it, and a rebuild's reload lands on the page the user is
     // on. The source is validated by shape; the payload one string.
     window.addEventListener("message", (e) => {
-      const d = e.data as { sysmlPreviewHref?: unknown };
-      if (d && typeof d.sysmlPreviewHref === "string") {
-        try { vscode.postMessage({ sysmlPanelHref: d.sysmlPreviewHref }); } catch (err) {}
+      const d = e.data as { sysmlPublisherHref?: unknown };
+      if (d && typeof d.sysmlPublisherHref === "string") {
+        try { vscode.postMessage({ sysmlPanelHref: d.sysmlPublisherHref }); } catch (err) {}
       }
     });
   } catch (e) {

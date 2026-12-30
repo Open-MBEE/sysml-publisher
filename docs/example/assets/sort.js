@@ -58,22 +58,30 @@
     }
   }
 
-  var tables = [];
-  document.querySelectorAll("table").forEach(function (table) {
-    if (table.tHead && table.tHead.rows.length > 0 && table.tBodies.length > 0) {
-      tables.push(table);
-    }
-  });
+  function scan() {
+    var tables = [];
+    document.querySelectorAll("table").forEach(function (table) {
+      if (table.tHead && table.tHead.rows.length > 0 && table.tBodies.length > 0) {
+        tables.push(table);
+      }
+    });
 
-  tables.forEach(function (table) {
-    table.classList.add("sortable");
-    var th = table.tHead.rows[table.tHead.rows.length - 1];
-    [].forEach.call(th.cells, function (cell, col) {
-      cell.addEventListener("click", function () {
-        var cur = cell.getAttribute("aria-sort");
-        var dir = cur === "ascending" ? -1 : 1; // same column again: flip
-        sortTable(table, col, dir);
+    tables.forEach(function (table) {
+      if (table.classList.contains("sortable")) return; // sorted once
+      table.classList.add("sortable");
+      var th = table.tHead.rows[table.tHead.rows.length - 1];
+      [].forEach.call(th.cells, function (cell, col) {
+        cell.addEventListener("click", function () {
+          var cur = cell.getAttribute("aria-sort");
+          var dir = cur === "ascending" ? -1 : 1; // same column again: flip
+          sortTable(table, col, dir);
+        });
       });
     });
-  });
+  }
+  scan();
+  // The dynamic preview re-scans a page's tables when its body swaps in
+  // (PLAN.md): a static page's tables are sorted by the run above, a
+  // fetched page's by the call preview.js makes.
+  window.sysmlSort = scan;
 })();

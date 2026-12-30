@@ -1,5 +1,5 @@
 // Copyright 2026 Petr Mukhachev | SPDX-License-Identifier: Apache-2.0
-// SysML Preview: a thin extension around the sysml-publish pipeline —
+// SysML Publisher: a thin extension around the sysml-publish pipeline —
 // the live preview (-serve PORT, CLI-11) is the engine; this extension
 // is a launcher, a sync layer and a diagnostics surface (PLAN.md, the
 // VS Code extension section). Preview Site starts the publish loop and
@@ -89,7 +89,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const bar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-  bar.name = "SysML Preview";
+  bar.name = "SysML Publisher";
 
   context.subscriptions.push(
     bar,
@@ -148,31 +148,31 @@ export function activate(context: vscode.ExtensionContext): void {
         sync();
       }
     }),
-    vscode.commands.registerCommand("sysml-preview.previewSite", async () => {
+    vscode.commands.registerCommand("sysml-publisher.previewSite", async () => {
       const ws = workspace();
       if (!ws) {
-        void vscode.window.showErrorMessage("SysML Preview: open a workspace with the model first");
+        void vscode.window.showErrorMessage("SysML Publisher: open a workspace with the model first");
         return;
       }
       await manager.start(ws);
     }),
-    vscode.commands.registerCommand("sysml-preview.stopPreview", () => manager.stop()),
-    vscode.commands.registerCommand("sysml-preview.restartPreview", async () => {
+    vscode.commands.registerCommand("sysml-publisher.stopPreview", () => manager.stop()),
+    vscode.commands.registerCommand("sysml-publisher.restartPreview", async () => {
       const ws = workspace();
       if (!ws) {
-        void vscode.window.showErrorMessage("SysML Preview: open a workspace with the model first");
+        void vscode.window.showErrorMessage("SysML Publisher: open a workspace with the model first");
         return;
       }
       await manager.restart(ws);
     }),
     // Reveal: the page of the active editor's document, started
     // preview or not; without a match it says so.
-    vscode.commands.registerCommand("sysml-preview.revealCurrentPage", async () => {
+    vscode.commands.registerCommand("sysml-publisher.revealCurrentPage", async () => {
       const ws = workspace();
       const doc = vscode.window.activeTextEditor?.document;
       if (!ws || !doc || !isModelDocument(doc.uri)) {
         void vscode.window.showInformationMessage(
-          "SysML Preview: the active editor is not a SysML model document",
+          "SysML Publisher: the active editor is not a SysML model document",
         );
         return;
       }
@@ -184,7 +184,7 @@ export function activate(context: vscode.ExtensionContext): void {
       const page = m && resolvePage(m, doc.uri.fsPath, undefined, ws.uri.fsPath);
       if (!page) {
         void vscode.window.showInformationMessage(
-          `SysML Preview: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
+          `SysML Publisher: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
         );
         return;
       }
@@ -198,13 +198,13 @@ export function activate(context: vscode.ExtensionContext): void {
     // not running is started (its first publish is the whole site, the
     // way a start always is); without a match it says so; the success
     // record's own path refreshes the panel.
-    vscode.commands.registerCommand("sysml-preview.updateCurrentPage", async () => {
+    vscode.commands.registerCommand("sysml-publisher.updateCurrentPage", async () => {
       const ws = workspace();
       const editor = vscode.window.activeTextEditor;
       const doc = editor?.document;
       if (!ws || !doc || !isModelDocument(doc.uri)) {
         void vscode.window.showInformationMessage(
-          "SysML Preview: the active editor is not a SysML model document",
+          "SysML Publisher: the active editor is not a SysML model document",
         );
         return;
       }
@@ -216,14 +216,14 @@ export function activate(context: vscode.ExtensionContext): void {
       const page = m && resolvePage(m, doc.uri.fsPath, editor.selection.active.line + 1, ws.uri.fsPath);
       if (!page) {
         void vscode.window.showInformationMessage(
-          `SysML Preview: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
+          `SysML Publisher: no page of the published site shows ${path.basename(doc.uri.fsPath)}`,
         );
         return;
       }
       const ok = await manager.publishPage(page.element);
       if (!ok) {
         void vscode.window.showInformationMessage(
-          `SysML Preview: the page of ${page.element} could not be updated — the run's records say why`,
+          `SysML Publisher: the page of ${page.element} could not be updated — the run's records say why`,
         );
         return;
       }

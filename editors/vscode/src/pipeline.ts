@@ -125,7 +125,7 @@ export class PipelineManager implements vscode.Disposable {
     }
     const gen = ++this.generation;
     this.stopping = false;
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace.uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace.uri);
     const grpcSetting = cfg.get<string>("sysmlGrpcPath") ?? "sysml-grpc";
     // The service is the extension's own (EX-5): started here, from the
     // setting's binary, stopped with the preview. It runs with
@@ -410,7 +410,7 @@ export class PipelineManager implements vscode.Disposable {
       this.emit("error", "preview failed", { error: detail });
     }
     this.setState("failed", detail);
-    void vscode.window.showErrorMessage(`SysML Preview: ${detail}`);
+    void vscode.window.showErrorMessage(`SysML Publisher: ${detail}`);
   }
 
   // emit is one record of the extension's own, through the same path
@@ -861,7 +861,7 @@ export class PipelineManager implements vscode.Disposable {
     } else if (r.level === "warn" && typeof r.msg === "string" && r.msg.startsWith("republishing failed")) {
       // The published site stays (CLI-11), so the state stays serving;
       // the user still hears why the site stopped following the model.
-      void vscode.window.showWarningMessage(`SysML Preview: ${r.msg} ${r.error ?? ""}`.trimEnd());
+      void vscode.window.showWarningMessage(`SysML Publisher: ${r.msg} ${r.error ?? ""}`.trimEnd());
     }
     for (const l of this.listeners) {
       l.onRecords?.([r]);

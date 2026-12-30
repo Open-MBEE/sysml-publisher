@@ -66,7 +66,7 @@ export async function startRuby(extensionPath: string, settings: EngineSettings)
   const bytes = readFileSync(path.join(extensionPath, "ruby", "ruby+stdlib.wasm"));
   const module = await WebAssembly.compile(bytes);
 
-  const recordsPath = path.join(os.tmpdir(), `sysml-preview-records-${process.pid}-${Date.now()}.jsonl`);
+  const recordsPath = path.join(os.tmpdir(), `sysml-publisher-records-${process.pid}-${Date.now()}.jsonl`);
   writeFileSync(recordsPath, "");
   const writeFd = openSync(recordsPath, "w");
   const readFd = openSync(recordsPath, "r");

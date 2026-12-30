@@ -1,5 +1,5 @@
 // The panel-href probe (EX-2, PLAN.md): the shell tells the panel
-// where it is (sysmlPreviewHref, postMessage), and the panel's
+// where it is (sysmlPublisherHref, postMessage), and the panel's
 // rebuild reload lands on the page the user is on — never the
 // landing's empty shell. Headless Chromium loads a wrapper page that
 // plays the panel — an iframe deep-linked to a page and a message
@@ -100,10 +100,10 @@ fs.writeFileSync(path.join(siteDir, "panel.html"), `<!DOCTYPE html>
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ element: "_parent-armed", note: "listener up" }) });
   window.addEventListener("message", (e) => {
-    if (e.data && typeof e.data.sysmlPreviewHref === "string") {
+    if (e.data && typeof e.data.sysmlPublisherHref === "string") {
       fetch("/client-render/_parent-href", { method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ element: "_parent-href", href: e.data.sysmlPreviewHref }) });
+        body: JSON.stringify({ element: "_parent-href", href: e.data.sysmlPublisherHref }) });
     }
   });
 </script>

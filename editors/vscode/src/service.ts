@@ -171,14 +171,14 @@ function stopProcess(child: ChildProcess): Promise<void> {
 async function resolveBinary(setting: string): Promise<string> {
   const name = setting.trim();
   if (name === "") {
-    throw new Error("no sysml-grpc: set sysml-preview.sysmlGrpcPath to the binary's path or its name on PATH");
+    throw new Error("no sysml-grpc: set sysml-publisher.sysmlGrpcPath to the binary's path or its name on PATH");
   }
   if (name.includes(path.sep) || path.isAbsolute(name)) {
     const p = path.resolve(name);
     try {
       fs.accessSync(p, fs.constants.X_OK);
     } catch {
-      throw new Error(`no sysml-grpc at ${p}: set sysml-preview.sysmlGrpcPath to the binary's path`);
+      throw new Error(`no sysml-grpc at ${p}: set sysml-publisher.sysmlGrpcPath to the binary's path`);
     }
     return p;
   }
@@ -187,7 +187,7 @@ async function resolveBinary(setting: string): Promise<string> {
       if (err || !stdout.trim()) {
         reject(
           new Error(
-            `no sysml-grpc named ${name} on PATH: set sysml-preview.sysmlGrpcPath to the binary's path`,
+            `no sysml-grpc named ${name} on PATH: set sysml-publisher.sysmlGrpcPath to the binary's path`,
           ),
         );
         return;

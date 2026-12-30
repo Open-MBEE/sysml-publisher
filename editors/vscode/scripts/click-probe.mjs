@@ -117,10 +117,10 @@ fs.writeFileSync(path.join(siteDir, "panel.html"), `<!DOCTYPE html>
 <iframe id="f" src="/"></iframe>
 <script>
   window.addEventListener("message", (e) => {
-    if (e.data && typeof e.data.sysmlPreviewHref === "string") {
+    if (e.data && typeof e.data.sysmlPublisherHref === "string") {
       fetch("/client-render/_parent-href", { method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ element: "_parent-href", href: e.data.sysmlPreviewHref }) });
+        body: JSON.stringify({ element: "_parent-href", href: e.data.sysmlPublisherHref }) });
     }
   });
   setTimeout(() => {

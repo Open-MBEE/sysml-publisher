@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Changed
+- The extension is named sysml-publisher: the identifier is
+  `sysml-publisher.sysml-publisher` (was `sysml-publisher.sysml-preview`),
+  the commands are `sysml-publisher.previewSite` and friends in the
+  `Sysml-Publisher` category, and the settings are
+  `sysml-publisher.*` (`sysmlGrpcPath`, `modelDir`, `macrosDir`,
+  `port`, `verbose`, `dotPath`, `drawioPath`, `clientRenderer`) —
+  a `sysml-preview.*` setting left in the workspace is silently
+  ignored, move it over. The panel↔shell contract moved with it
+  (the `sysml-publisher-active` event, the `sysmlPublisherHref`
+  message field, the `?sysml-publisher=` cache buster), and
+  everything carries the new id in messages and diagnostics. An
+  installed `sysml-publisher.sysml-preview` must be uninstalled
+  before the renamed one is installed — same publisher, new name.
+
 ### Fixed
 - The preview starts on Windows (the WASM engine boots). Node's
   built-in WASI module does not implement directory enumeration on
@@ -111,7 +126,7 @@
   unchanged` — and dials nothing — a no-op save and an editor's
   rewrite build nothing. A first build and the update command never
   skip; a restart forgets.
-- `Sysml-Preview: Update Current Page` (EX-11): the command renders
+- `Sysml-Publisher: Update Current Page` (EX-11): the command renders
   just the page of the active editor's document and its caret — the
   qualified name resolved against the whole tree, the page's cached
   rendering dropped and re-rendered over the served index; a preview

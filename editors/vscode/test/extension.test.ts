@@ -162,7 +162,7 @@ async function waitFor(what: string, ok: () => boolean | Promise<boolean>, ms = 
   }
 }
 
-suite("SysML Preview over the real stack", () => {
+suite("SysML Publisher over the real stack", () => {
   suiteSetup(async function (this: Mocha.Context) {
     this.timeout(120000);
     let binary: string;
@@ -182,7 +182,7 @@ suite("SysML Preview over the real stack", () => {
       this.skip();
       return;
     }
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     await cfg.update("sysmlGrpcPath", binary, vscode.ConfigurationTarget.Workspace);
     await cfg.update("port", port, vscode.ConfigurationTarget.Workspace);
     // A previous run may have left a client renderer behind (a hung
@@ -194,12 +194,12 @@ suite("SysML Preview over the real stack", () => {
     if (this.currentTest?.state === "pending") {
       return; // the suite skipped; there is nothing to undo
     }
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     await cfg.update("sysmlGrpcPath", undefined, vscode.ConfigurationTarget.Workspace);
     await cfg.update("port", undefined, vscode.ConfigurationTarget.Workspace);
     // A timed-out test's finally does not run (the suite's own rule),
     // so the preview is stopped here too — the service with it.
-    await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
   setup(() => {
@@ -213,18 +213,18 @@ suite("SysML Preview over the real stack", () => {
   teardown(async () => {
     fs.rmSync(path.join(workspace().uri.fsPath, "model", "bad.sysml"), { force: true });
     fs.rmSync(path.join(workspace().uri.fsPath, "macros"), { recursive: true, force: true });
-    await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
   test("preview publishes and serves, and stop stops the service the extension started", async function () {
     this.timeout(300000);
     console.log("[test] test 1: issuing previewSite");
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
 
     const before = await sysmlGrpcCount();
-    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     console.log("[test] manifest written");
     // EX-5: the extension started its own sysml-grpc from the setting.
@@ -269,7 +269,7 @@ suite("SysML Preview over the real stack", () => {
 
     // EX-5: the service goes down with the preview — it is the
     // preview's own, not a shared external one.
-    await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    await vscode.commands.executeCommand("sysml-publisher.stopPreview");
     await waitFor("the server closed", async () => (await probe(url)) === "refused", 30000);
     console.log("[test] stopped, server closed");
     await waitFor("the service stopped", async () => (await sysmlGrpcCount()) === before, 30000);
@@ -284,7 +284,7 @@ suite("SysML Preview over the real stack", () => {
     // its stdin and answers a fixed SVG, a drawio export that finds its
     // -o argument and writes a fixed SVG beside it. The settings name
     // them; the bridge the extension starts runs them (EX-10).
-    const cfg0 = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg0 = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg0.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sysml-stubs-"));
@@ -302,11 +302,11 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
 `);
     fs.chmodSync(dot, 0o755);
     fs.chmodSync(drawio, 0o755);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     await cfg.update("dotPath", dot, vscode.ConfigurationTarget.Workspace);
     await cfg.update("drawioPath", drawio, vscode.ConfigurationTarget.Workspace);
     try {
-      await vscode.commands.executeCommand("sysml-preview.previewSite");
+      await vscode.commands.executeCommand("sysml-publisher.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
       // Each program rendering is an image whose SVG is the stub's: a
       // data URI decoded back names the program that drew it. The
@@ -324,17 +324,17 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       await cfg.update("dotPath", undefined, vscode.ConfigurationTarget.Workspace);
       await cfg.update("drawioPath", undefined, vscode.ConfigurationTarget.Workspace);
       fs.rmSync(dir, { recursive: true, force: true });
-      await vscode.commands.executeCommand("sysml-preview.stopPreview");
+      await vscode.commands.executeCommand("sysml-publisher.stopPreview");
     }
   });
 
   test("a broken model adds its errors to Problems and keeps the published site", async function () {
     this.timeout(300000);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
 
-    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     await waitFor("the served landing page", async () => (await probe(url)) === 200, 30000);
 
@@ -357,7 +357,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
 
   test("the workspace's plugins load, and a broken one fails the republish while the site stays", async function () {
     this.timeout(300000);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
 
@@ -388,7 +388,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       "}",
     ].join("\n"));
     try {
-      await vscode.commands.executeCommand("sysml-preview.previewSite");
+      await vscode.commands.executeCommand("sysml-publisher.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
       // The plugin's macro renders on the Wheel page — the page
       // endpoint's on-demand answer (PLAN.md).
@@ -432,11 +432,11 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
 
   test("a save that changes nothing is skipped (site unchanged, EX-6)", async function () {
     this.timeout(300000);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
 
-    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     await waitFor("the served landing page", async () => (await probe(url)) === 200, 30000);
     const model = path.join(workspace().uri.fsPath, "model", "p.sysml");
@@ -472,11 +472,11 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
 
   test("Update Current Page renders one page on demand; the manifest stays complete (EX-11)", async function () {
     this.timeout(300000);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
 
-    await vscode.commands.executeCommand("sysml-preview.previewSite");
+    await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     const full = JSON.parse(fs.readFileSync(manifest(), "utf8"));
     const wheel = full.pages.find((p: { element: string }) => p.element === "P::Wheel");
@@ -492,7 +492,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       path.join(workspace().uri.fsPath, "model", "p.sysml"),
     );
     await vscode.window.showTextDocument(doc);
-    await vscode.commands.executeCommand("sysml-preview.updateCurrentPage");
+    await vscode.commands.executeCommand("sysml-publisher.updateCurrentPage");
     const after = JSON.stringify((await pageDoc(url, "P::Wheel")).page);
     assert.strictEqual(after, before, "the same model renders the same page");
     // The manifest stays complete (EX-11): one entry per page, a page
@@ -510,9 +510,9 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
 
     // A preview that is not running is started by the command (EX-11):
     // its first build is the whole site, the way a start always is.
-    await vscode.commands.executeCommand("sysml-preview.stopPreview");
+    await vscode.commands.executeCommand("sysml-publisher.stopPreview");
     await waitFor("the server closed", async () => (await probe(url)) === "refused", 30000);
-    await vscode.commands.executeCommand("sysml-preview.updateCurrentPage");
+    await vscode.commands.executeCommand("sysml-publisher.updateCurrentPage");
     await waitFor("the preview the command started", async () => (await probe(url)) === 200, 60000);
     console.log("[test] the command started a stopped preview");
   });
@@ -528,12 +528,12 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       return;
     }
     this.timeout(300000);
-    const cfg = vscode.workspace.getConfiguration("sysml-preview", workspace().uri);
+    const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
     await cfg.update("clientRenderer", "auto", vscode.ConfigurationTarget.Workspace);
     try {
-      await vscode.commands.executeCommand("sysml-preview.previewSite");
+      await vscode.commands.executeCommand("sysml-publisher.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
       // The worker's boot, through its own phase records (the spike's
       // window into the boot from outside, PLAN.md): the last stored
@@ -576,7 +576,7 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       assert.deepEqual(client.doc.page, server.page, "the browser's render is the server's");
     } finally {
       await cfg.update("clientRenderer", undefined, vscode.ConfigurationTarget.Workspace);
-      await vscode.commands.executeCommand("sysml-preview.stopPreview");
+      await vscode.commands.executeCommand("sysml-publisher.stopPreview");
     }
   });
 });

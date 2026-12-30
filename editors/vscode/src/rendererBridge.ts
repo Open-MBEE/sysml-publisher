@@ -143,7 +143,7 @@ function lastLine(stderr: string, program: string, code: number | null): string 
 // application writes a file out: the rendering to a temporary .drawio,
 // `-x -f svg -o out src`, the SVG read back and both files deleted.
 function exportDrawio(program: string, xml: string): Promise<string | null> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sysml-preview-drawio-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sysml-publisher-drawio-"));
   const src = path.join(dir, "rendering.drawio");
   const out = path.join(dir, "rendering.svg");
   fs.writeFileSync(src, xml);

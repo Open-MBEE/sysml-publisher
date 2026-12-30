@@ -24,8 +24,8 @@ import { LogRecord } from "./log";
 import { WarnLedger } from "./warnLedger";
 
 export class Diagnostics {
-  private readonly errors = vscode.languages.createDiagnosticCollection("SysML Preview (errors)");
-  private readonly warnings = vscode.languages.createDiagnosticCollection("SysML Preview (warnings)");
+  private readonly errors = vscode.languages.createDiagnosticCollection("SysML Publisher (errors)");
+  private readonly warnings = vscode.languages.createDiagnosticCollection("SysML Publisher (warnings)");
   private readonly ledger = new WarnLedger();
 
   onRecords(records: readonly LogRecord[], workspace: vscode.WorkspaceFolder): void {
@@ -125,7 +125,7 @@ function located(workspace: vscode.WorkspaceFolder, fileLine: string, message: s
   }
   const uri = path.isAbsolute(file) ? vscode.Uri.file(file) : vscode.Uri.file(path.resolve(workspace.uri.fsPath, file));
   const d = new vscode.Diagnostic(new vscode.Range(line - 1, 0, line - 1, 200), message, severity);
-  d.source = "SysML Preview";
+  d.source = "SysML Publisher";
   return [uri, d];
 }
 

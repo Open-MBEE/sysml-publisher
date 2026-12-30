@@ -59,9 +59,9 @@ editors/vscode/
 ```
 
 Commands: `SysML: Preview Site`, `SysML: Stop Preview`, `SysML: Restart
-Preview`, `SysML: Reveal Current Page`. Settings: `sysml-preview.publishPath`
-(default: workspace `bin/sysml-publish`, else PATH), `sysml-preview.api`
-(default `local`), `sysml-preview.port` (0 = auto — the extension binds a
+Preview`, `SysML: Reveal Current Page`. Settings: `sysml-publisher.publishPath`
+(default: workspace `bin/sysml-publish`, else PATH), `sysml-publisher.api`
+(default `local`), `sysml-publisher.port` (0 = auto — the extension binds a
 socket to find a free port and passes the concrete number, so CLI-11's
 port-0 refusal stays). Activation is lazy (`workspaceContains:
 sysml-publish.toml`, `workspaceContains: bin/sysml-publish`, `onCommand`).
@@ -284,7 +284,7 @@ README's editor section).
 ## The packaged artifact (December 2026)
 
 W3 is verified: `npm run package` builds, assembles the Ruby side, and
-writes `sysml-preview-0.2.0.vsix` — 166 files, 14.56 MB compressed
+writes `sysml-publisher-0.2.0.vsix` — 166 files, 14.56 MB compressed
 (the WASM module 30.6 MB raw among them, Asciidoctor, Connect, the
 tool's `lib/` with the site assets it writes, the driver, the built
 `dist/`). The `.vscodeignore` keeps the sources, tests and development
@@ -298,7 +298,7 @@ nothing installed but the package itself and the external service.
 
 W4 closes with EX-7: the engine loads the workspace's own Ruby macros.
 The driver reads every `.rb` under `SYSML_MACROS_DIR` (the
-`sysml-preview.macrosDir` setting, default `macros`), sorted, and hands
+`sysml-publisher.macrosDir` setting, default `macros`), sorted, and hands
 the files to `Site.render(macros:)` — the same machinery the CLI's
 `-macros` runs (CLI-10, MC-35), so a plugin's `block`/`inline`
 registration behaves like a built-in's: a failure mid-render is a
