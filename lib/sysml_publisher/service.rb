@@ -3,6 +3,7 @@
 
 require "fileutils"
 require "open3"
+require "rbconfig"
 require "socket"
 require "timeout"
 
@@ -48,7 +49,9 @@ module SysmlPublisher
       dir = checkout
       cache = File.join(cache_dir, "sysml-publish")
       FileUtils.mkdir_p(cache)
-      bin = File.join(cache, "sysml-grpc")
+      # The cached binary carries the executable extension (".exe" on
+      # Windows): a PE file named without it cannot be spawned there.
+      bin = File.join(cache, "sysml-grpc#{RbConfig::CONFIG["EXEEXT"]}")
       tmp = File.join(cache, "sysml-grpc-#{Process.pid}-#{rand(1 << 30)}")
       _out, stderr, status = Open3.capture3("go", "build", "-o", tmp, "./cmd/sysml-grpc", chdir: dir)
       unless status.success?
@@ -60,9 +63,12 @@ module SysmlPublisher
     end
 
     def which_sysml_grpc
-      ext = File.extname("sysml-grpc")
+      # The binary's extension: ".exe" on Windows, "" elsewhere — the
+      # PATH lookup must name the file as it is (the old line computed
+      # File.extname("sysml-grpc"), which is "" everywhere).
+      ext = RbConfig::CONFIG["EXEEXT"]
       ENV["PATH"].split(File::PATH_SEPARATOR).each do |d|
-        p = File.join(d, "sysml-grpc")
+        p = File.join(d, "sysml-grpc#{ext}")
         return p if File.file?(p) && File.executable?(p)
       end
       nil

@@ -27,7 +27,18 @@ export default defineConfig({
   files: "out/test/extension.test.js",
   launchArgs: args,
   // The spec reporter's output does not survive this host's plumbing
-  // here; the JSON reporter writes the run's results to a file the
-  // invoker can read. SYSML_TEST_REPORTER escapes for a debugging run.
-  mocha: { timeout: 300000, reporter: process.env.SYSML_TEST_REPORTER ?? "json", reporterOptions: { output: "test-results.json" }, grep: process.env.SYSML_TEST_GREP },
+  // here; the reporter is the spec's console output and the JSON's
+  // file in one (the artifact's test-results.json, always written —
+  // the two real reporters ride the same runner). SYSML_TEST_REPORTER
+  // escapes to a single reporter for a debugging run.
+  mocha: {
+    timeout: 300000,
+    reporter: process.env.SYSML_TEST_REPORTER ?? resolve("test/reporters/spec-and-json.js"),
+    // Absolute: the JSON reporter writes relative to its process's
+    // cwd, and the extension host's is not the checkout's everywhere
+    // (the runner's artifact step looks here, the run of 2026-12-31
+    // wrote it somewhere else).
+    reporterOptions: { output: resolve("test-results.json") },
+    grep: process.env.SYSML_TEST_GREP,
+  },
 });

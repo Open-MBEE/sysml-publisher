@@ -101,7 +101,8 @@ module SysmlPublisher
           # a nil page is the unnamed element's page, by dir
           page_id = page ? id(page) : @tree.pages.find { |n| n.dir == "VT/unnamed-1" }.id
           rows, warnings = table_of(src, page, page_id:)
-          assert_equal want_rows, rows, page.to_s
+          # nil expects the macro line dropped: no table at all.
+          want_rows.nil? ? assert_nil(rows, page.to_s) : assert_equal(want_rows, rows, page.to_s)
           if want_warning.empty?
             assert_empty warnings, page
           else
@@ -137,7 +138,8 @@ module SysmlPublisher
         ]
         cases.each do |(page, src, want_rows, want_warning)|
           rows, warnings = table_of(src, page)
-          assert_equal want_rows, rows, src
+          # nil expects the macro line dropped: no table at all.
+          want_rows.nil? ? assert_nil(rows, src) : assert_equal(want_rows, rows, src)
           assert_equal 1, warnings.length, src unless want_warning.empty?
           assert_equal want_warning, warnings[0].to_s, src unless want_warning.empty?
         end

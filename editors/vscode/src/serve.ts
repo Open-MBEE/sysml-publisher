@@ -198,7 +198,7 @@ async function answer(
         res.end();
         return;
       }
-      fs.createReadStream(shell).pipe(res);
+      sendFile(res, shell);
       return;
     }
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -211,12 +211,25 @@ async function answer(
     res.end();
     return;
   }
-  fs.createReadStream(file).pipe(res);
+  sendFile(res, file);
 }
 
 // answerPage is the page endpoint: the driver's own JSON document, the
 // asking shell's hash beside the name. A stale answer is 409 — the
 // shell reloads, the index as it now is (PLAN.md).
+// sendFile pipes the file's bytes to the response. The stream dies
+// with the response: a client that abandons a load mid-transfer (the
+// panel's iframe reloads on every republish) leaves the pipe's read
+// stream open until the GC collects it, and on Windows that fd — open
+// without FILE_SHARE_DELETE — blocks deleting the file (the
+// 2026-12-30 run's cleanup EPERM on site\index.html). The close
+// handler destroys the stream, the fd with it.
+function sendFile(res: http.ServerResponse, file: string): void {
+  const stream = fs.createReadStream(file);
+  stream.pipe(res);
+  res.on("close", () => stream.destroy());
+}
+
 async function answerPage(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -387,5 +400,5 @@ function serveMounted(
     res.end();
     return;
   }
-  fs.createReadStream(file).pipe(res);
+  sendFile(res, file);
 }

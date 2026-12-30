@@ -1,0 +1,358 @@
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
+# test.yml — the suites on every pull request, reported on it.
+#
+# Each job is a check on the PR (the merge box and the Checks tab);
+# the stack job's suites are reported one by one in the run's summary
+# ($GITHUB_STEP_SUMMARY) and, on pull requests, in a comment the
+# report job keeps updated — one comment per PR, replaced each run.
+#
+# The real stack needs a sysml-grpc: built here from the pinned
+# nightly, the Dockerfile's pseudo-version (the pin in AGENTS.md §9),
+# so a PR proves itself against the service the tool verifies against.
+# The parity corpus and the probes also need Chromium; Playwright's
+# build stands in for the distro's (ubuntu's is a snap stub on the
+# runners), named by SYSML_CHROMIUM. The integration suite opens a VS
+# Code window, so it rides xvfb.
+name: test
+
+on:
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  # The extension's JS side: the typecheck, the bundle, the unit
+  # tests — no service needed — on both runners the tests must run on.
+  extension:
+    strategy:
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      # The renderer bridge's unit tests run the machine's own dot and
+      # drawio: Graphviz from the distro, draw.io's desktop export from
+      # its release .deb (its electron wants the runner's display, so
+      # Xvfb stands it one; the env keeps electron's sandbox out of the
+      # way). A runner without a program skips that program's tests,
+      # naming it — the tests do the same rule.
+      - name: Install the layout programs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends graphviz xvfb
+          # The latest release's tag, from the redirect (the API's
+          # unauthenticated quota is spent by the runner's shared
+          # address — the 2026-12-31 run's 403): releases/latest
+          # answers a redirect whose Location carries the tag, no API
+          # key, no quota. The asset lives under releases/download,
+          # not under the redirect's /tag/ path.
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            https://github.com/jgraph/drawio-desktop/releases/latest)
+          ver=${url##*/v}
+          curl -fsSL -o /tmp/drawio.deb \
+            "${url%/tag/*}/download/v$ver/drawio-amd64-$ver.deb"
+          sudo apt-get install -y /tmp/drawio.deb
+
+      - name: Give the drawio export a display
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 1280x1024x24 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
+
+      - name: Install the layout programs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install -y graphviz drawio
+          Add-Content $env:GITHUB_PATH "C:\Program Files\Graphviz\bin"
+          Add-Content $env:GITHUB_PATH "C:\Program Files\draw.io"
+          Add-Content $env:GITHUB_ENV "SYSML_DRAWIO=C:\Program Files\draw.io\draw.io.exe"
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+        working-directory: editors/vscode
+
+      - name: Build
+        run: npm run build
+        working-directory: editors/vscode
+
+      - name: Unit tests
+        run: npm run test:unit
+        working-directory: editors/vscode
+
+  # The real stack: the Ruby suite, the parity corpus, the probes and
+  # the integration suite, all against a service of the pinned build.
+  stack:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tool's Ruby and its gems, at the repo root where the Gemfile
+      # is: the assets step copies the pure-Ruby gems out of
+      # vendor/bundle (the committed .bundle/config pins BUNDLE_PATH
+      # there). The repo needs Ruby 3.4 (see AGENTS.md §2).
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      # The sysml-grpc of the verified build, its modules cached by the
+      # pin (there is no go.mod in this repo to key setup-go's cache
+      # on).
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: sysml-grpc-${{ hashFiles('Dockerfile') }}
+
+      - name: Build the service (the pinned nightly)
+        run: |
+          go install -trimpath \
+            github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          echo "SYSML_SERVICE_BIN=$(go env GOPATH)/bin/sysml-grpc" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      # The parity corpus and the probes drive a headless Chromium;
+      # Playwright (the project's devDependency) installs its build and
+      # the system libraries, and SYSML_CHROMIUM names the binary for
+      # the probes. The firefox group's libraries come with it for the
+      # integration suite: VS Code's Electron wants the GTK-3 family
+      # the headless Chromium's list lacks, and the same maintained
+      # 26.04 mapping names the packages.
+      - name: Install Chromium
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright install-deps firefox
+          echo "SYSML_CHROMIUM=$(ls "$HOME/.cache/ms-playwright"/chromium-*/chrome-linux*/chrome | head -1)" \
+            >> "$GITHUB_ENV"
+
+      # The real stack's graphviz: the views tests' dot renders, from
+      # the distro (the Docker image carries it; CI installs it here).
+      - name: Install graphviz (the views tests' dot)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz
+
+      # The bridge test's drawio export: the desktop app's .deb, whose
+      # electron needs the sandbox out of the way on the runner.
+      - name: Install drawio (the bridge test's export)
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb
+          # The tag from the redirect, not the API (the runner's shared
+          # address spends the unauthenticated quota — the 2026-12-31
+          # run's 403). The asset lives under releases/download, not
+          # under the redirect's /tag/ path.
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            https://github.com/jgraph/drawio-desktop/releases/latest)
+          ver=${url##*/v}
+          curl -fsSL -o /tmp/drawio.deb \
+            "${url%/tag/*}/download/v$ver/drawio-amd64-$ver.deb"
+          sudo apt-get install -y /tmp/drawio.deb
+          echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
+
+      # The suites, one by one, each's verdict and duration into the
+      # summary: the step's Markdown is the run's Summary page, and the
+      # report job's comment is built from the same file. A failed
+      # suite does not stop the others.
+      - name: Run the suites
+        run: |
+          set -o pipefail
+          summary=$(mktemp)
+          overall=0
+          # Each suite's output streams as it runs (tee): a slow suite
+          # is visible while it runs, a hung one names its point. The
+          # old redirect-then-tail printed nothing until the suite
+          # ended — a hang was invisible and froze the job silently
+          # toward the six-hour limit. The timeout is generous (parity
+          # is two minutes locally; the runner is slower) — a real hang
+          # fails the suite as timed out and the others still run.
+          suite() {
+            name=$1; shift
+            start=$SECONDS
+            echo "▶ $name"
+            if timeout -k 60 2400 "$@" 2>&1 | tee "$name.log"; then
+              verdict="✅"
+            else
+              verdict="❌"; overall=1
+            fi
+            echo "| $name | $verdict | $((SECONDS - start))s |" >> "$summary"
+          }
+          echo "## Suites" >> "$summary"
+          echo "" >> "$summary"
+          echo "| suite | verdict | took |" >> "$summary"
+          echo "|---|---|---|" >> "$summary"
+          suite ruby make test-ruby
+          suite parity make test-parity
+          suite probes make test-probes
+          # The integration suite opens a VS Code window: under
+          # xvfb-run on the displayless runner (the other suites need
+          # no display).
+          suite integration xvfb-run -a make test-integration
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          cat "$summary" > summary.md
+          exit "$overall"
+
+      # The summary and the logs ride along as the run's artifacts; the
+      # report job reads the summary from this artifact to build the
+      # PR's comment.
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-results
+          path: |
+            summary.md
+            *.log
+          if-no-files-found: error
+
+  # The integration suite on Windows: the real VS Code window over the
+  # real stack, no xvfb needed there (the runner has a desktop). This
+  # is where the platform-specific engine paths live — the WASI shim's
+  # file opens, the site write, the binary lookup — which is why it
+  # gets its own job and the Makefile's bash hygiene is not used: the
+  # npm script chain runs directly, a fresh checkout has nothing to
+  # clean, and the service comes from the same pinned nightly, built
+  # as an .exe.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Build the service (the pinned nightly)
+        shell: bash
+        run: |
+          go install -trimpath \
+            github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      # The bridge test renders with the machine's own programs: the
+      # same installs the extension job carries.
+      - name: Install the layout programs
+        shell: pwsh
+        run: |
+          choco install -y graphviz drawio
+          Add-Content $env:GITHUB_PATH "C:\Program Files\Graphviz\bin"
+          Add-Content $env:GITHUB_PATH "C:\Program Files\draw.io"
+          Add-Content $env:GITHUB_ENV "SYSML_DRAWIO=C:\Program Files\draw.io\draw.io.exe"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      - name: Integration tests
+        run: npm run test:integration
+        working-directory: editors/vscode
+        env:
+          SYSML_TEST_WEBVIEW: "1"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-integration-results
+          path: editors/vscode/test-results.json
+          if-no-files-found: ignore
+
+  # The PR comment: one per PR (matched by a marker), replaced each
+  # run, so the conversation carries the latest results without the
+  # Checks tab.
+  report:
+    needs: [extension, stack, windows]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: suite-results
+        # The artifact is uploaded even when a suite failed (always),
+        # so the table is here on red runs too.
+
+      - uses: actions/github-script@v9
+        env:
+          SUITES: ${{ github.workspace }}/summary.md
+          EXTENSION: ${{ needs.extension.result }}
+          STACK: ${{ needs.stack.result }}
+          WINDOWS: ${{ needs.windows.result }}
+        with:
+          script: |
+            const fs = require("fs");
+            const marker = "<!-- sysml-publisher-test-report -->";
+            const tick = (r) => r === "success" ? "✅" : r === "skipped" ? "⏭" : "❌";
+            const table = fs.readFileSync(process.env.SUITES, "utf8");
+            const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              marker,
+              `**Test results** for ${context.sha.slice(0, 7)} — ${tick(process.env.EXTENSION)} extension (linux + windows), ${tick(process.env.STACK)} stack, ${tick(process.env.WINDOWS)} windows integration ([the run](${runUrl}))`,
+              "",
+              table,
+              "",
+              "<sub>The comment is replaced on every run; the checks in the merge box are the gate.</sub>",
+            ].join("\n");
+            const comments = await github.rest.issues.listComments({
+              ...context.repo,
+              issue_number: context.issue.number,
+              per_page: 100,
+            });
+            const mine = comments.data.find((c) => c.body.startsWith(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({
+                ...context.repo,
+                comment_id: mine.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }

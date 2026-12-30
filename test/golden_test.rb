@@ -77,11 +77,15 @@ module SysmlPublisher
     end
 
     # normalize gives site.json its golden form: the manifest's
-    # generatedAt, the run's own time, as a fixed token.
+    # generatedAt is the run's own time, as a fixed token, and the
+    # manifest's file entries carry the model files' paths as the run
+    # was given them — absolute, machine-specific — so the repo's own
+    # root becomes a fixed token too.
     def normalize(name, path, text)
       return text unless path == "site.json"
 
       text.sub(/"generatedAt":"[^"]*"/, '"generatedAt":"<the run\'s time>"')
+          .gsub(File.expand_path("..", __dir__), "<the repo>")
     end
 
     # regenerate writes the generated files' golden copies (the assets

@@ -183,8 +183,13 @@ async function resolveBinary(setting: string): Promise<string> {
     return p;
   }
   return new Promise((resolve, reject) => {
-    execFile("which", [name], (err, stdout) => {
-      if (err || !stdout.trim()) {
+    // `which` on Unix; `where` on Windows (a System32 executable, so
+    // execFile reaches it) — its output may list several hits, the
+    // first is the PATH's own.
+    const lookup = process.platform === "win32" ? "where" : "which";
+    execFile(lookup, [name], (err, stdout) => {
+      const hit = stdout.trim().split(/\r?\n/)[0];
+      if (err || !hit) {
         reject(
           new Error(
             `no sysml-grpc named ${name} on PATH: set sysml-publisher.sysmlGrpcPath to the binary's path`,
@@ -192,7 +197,7 @@ async function resolveBinary(setting: string): Promise<string> {
         );
         return;
       }
-      resolve(stdout.trim());
+      resolve(hit);
     });
   });
 }

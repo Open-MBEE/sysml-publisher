@@ -94,11 +94,11 @@ interface RenderError {
 // given ("No such file or directory - /usr/bin/dot"); one that fails is
 // 500's failed-run, its last stderr line the reason, the program's own
 // "name: " prefix stripped, as the CLI's last_line strips it.
-function runProgram(label: string, program: string, argv: string[], stdin = ""): Promise<string> {
+function runProgram(label: string, program: string, argv: string[], stdin = "", env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return new Promise((resolve, reject) => {
     // A spawn that throws is invalid arguments; a missing program is an
     // error event, handled below.
-    const child = spawn(program, argv);
+    const child = spawn(program, argv, { env });
     let out = "";
     let err = "";
     child.stdout.on("data", (c: Buffer) => (out += c.toString("utf8")));
@@ -147,10 +147,24 @@ function exportDrawio(program: string, xml: string): Promise<string | null> {
   const src = path.join(dir, "rendering.drawio");
   const out = path.join(dir, "rendering.svg");
   fs.writeFileSync(src, xml);
-  return runProgram("drawio", program, ["-x", "-f", "svg", "-o", out, src])
+  return runProgram("drawio", program, ["-x", "-f", "svg", "-o", out, src], "", electronChildEnv())
     .then(() => {
       const svg = fs.readFileSync(out, "utf8");
       return svg.length ? svg : null;
     })
     .finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+}
+
+// electronChildEnv is the spawn environment draw.io's export rides: the
+// process's own minus ELECTRON_RUN_AS_NODE. The bridge runs inside an
+// Electron application's extension host, whose environment carries that
+// variable, and an Electron child that inherits it starts as plain Node
+// — draw.io's export then dies on its own `electron` imports ("The
+// requested module 'electron' does not provide an export named
+// 'BrowserWindow'"). dot, a plain binary, is untouched by the variable,
+// so the strip lives here, at the Electron child's call.
+function electronChildEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  return env;
 }

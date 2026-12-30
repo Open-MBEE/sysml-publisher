@@ -8,7 +8,7 @@
 # tests pin — the extension runs this binary and stops it with the
 # preview.
 
-require "sysml_publisher"
+require "sysml_publisher/service"
 
 $stdout.sync = true
 print SysmlPublisher::Service.service_binary

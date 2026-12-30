@@ -36,9 +36,12 @@ const manifest = () => path.join(site(), "site.json");
 // checkout's cached build), printed by the helper. No service runs
 // here — starting one is the extension's own act.
 function grpcBinary(): Promise<string> {
+  // `bundle` is a .cmd shim on Windows: Node spawns shell-less only
+  // real executables, so the shim rides the shell there.
   const proc = cp.spawn("bundle", ["exec", "ruby", "-Ilib", "editors/vscode/test/service_binary.rb"], {
     cwd: REPO,
     stdio: ["ignore", "pipe", "pipe"],
+    shell: process.platform === "win32",
   });
   const stderr: string[] = [];
   proc.stderr!.setEncoding("utf8");
@@ -68,8 +71,43 @@ function grpcBinary(): Promise<string> {
 // so unrelated sysml-grpc runs are not counted). The tests count
 // before a preview and after its stop: EX-5's rule that the service
 // the extension started goes down with it.
+//
+// lastCountProbe is the count query's raw answer, its stderr when the
+// query failed, for the wait's error to carry and the run's log to
+// show — a count that never grows then names its query (the Windows
+// run of 2026-12-30 timed out with the service provably running, the
+// manifest written: the probe's own words say why).
+let lastCountProbe = "";
+
 function sysmlGrpcCount(): Promise<number> {
   return new Promise((resolve) => {
+    if (process.platform === "win32") {
+      // tasklist first: the image name is the whole match a fresh
+      // runner needs (nothing else runs sysml-grpc there). The CIM
+      // query is the fallback, its command line filtering what the
+      // name alone could count a stranger as.
+      cp.exec('tasklist /FI "IMAGENAME eq sysml-grpc.exe" /FO CSV /NH', (err, stdout) => {
+        if (!err) {
+          const n = stdout.split("\n")
+            .filter((l) => l.trim().startsWith('"sysml-grpc.exe"'))
+            .length;
+          lastCountProbe = `tasklist: ${stdout.trim().slice(0, 200) || "(no output)"}`;
+          resolve(n);
+          return;
+        }
+        cp.exec(
+          "powershell -NoProfile -Command \"(Get-CimInstance Win32_Process | "
+            + "Where-Object { $_.Name -eq 'sysml-grpc.exe' -and $_.CommandLine -like '*-report-address*' }).Count\"",
+          (err2, stdout2) => {
+            lastCountProbe = `cim: err=${String(err2?.message ?? "").slice(0, 120)}` +
+              ` out=${stdout2.trim().slice(0, 80)}`;
+            const n = Number.parseInt(err2 ? "" : stdout2.trim(), 10);
+            resolve(Number.isFinite(n) ? n : 0);
+          },
+        );
+      });
+      return;
+    }
     cp.exec("ps -eo args=", (err, stdout) => {
       const n = (err ? "" : stdout)
         .split("\n")
@@ -156,7 +194,8 @@ async function waitFor(what: string, ok: () => boolean | Promise<boolean>, ms = 
   const deadline = Date.now() + ms;
   while (!(await ok())) {
     if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
+      throw new Error(`timed out waiting for ${what}` +
+        (lastCountProbe ? ` (the count query's last answer: ${lastCountProbe})` : ""));
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -202,17 +241,39 @@ suite("SysML Publisher over the real stack", () => {
     await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
+// rmForce removes a path rmSync alone cannot always: on Windows, an
+// engine still winding down (a preview's stop is a request, its last
+// writes land after it) can create entries while the removal walks the
+// tree, and the removal dies ENOTEMPTY — the 2026-12-30 Windows run's
+// hook failure. A few tries ride the race out; the last failure names
+// the tree's remains.
+function rmForce(p: string, tries = 6): void {
+  for (let i = 1; ; i++) {
+    try {
+      fs.rmSync(p, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      if (i === tries) {
+        const remains = fs.existsSync(p) ? fs.readdirSync(p).slice(0, 10).join(", ") : "";
+        throw new Error(`rmSync ${p} after ${tries} tries: ${String(e)}` +
+          (remains ? ` (remains: ${remains})` : ""));
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    }
+  }
+}
+
   setup(() => {
     // A previous run may have left a broken model behind (a timed-out
     // test's finally does not run): the suite starts clean.
-    fs.rmSync(site(), { recursive: true, force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "model", "bad.sysml"), { force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "macros"), { recursive: true, force: true });
+    rmForce(site());
+    rmForce(path.join(workspace().uri.fsPath, "model", "bad.sysml"), 2);
+    rmForce(path.join(workspace().uri.fsPath, "macros"));
   });
 
   teardown(async () => {
-    fs.rmSync(path.join(workspace().uri.fsPath, "model", "bad.sysml"), { force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "macros"), { recursive: true, force: true });
+    rmForce(path.join(workspace().uri.fsPath, "model", "bad.sysml"), 2);
+    rmForce(path.join(workspace().uri.fsPath, "macros"));
     await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
@@ -224,6 +285,7 @@ suite("SysML Publisher over the real stack", () => {
     const url = `http://127.0.0.1:${port}/`;
 
     const before = await sysmlGrpcCount();
+    console.log(`[test] service count before: ${before} (${lastCountProbe || "no probe"})`);
     await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     console.log("[test] manifest written");
@@ -280,50 +342,55 @@ suite("SysML Publisher over the real stack", () => {
 
   test("the program renderers render through the extension host's bridge", async function () {
     this.timeout(300000);
-    // The stub programs (test/views_test.rb's shape): a dot that reads
-    // its stdin and answers a fixed SVG, a drawio export that finds its
-    // -o argument and writes a fixed SVG beside it. The settings name
-    // them; the bridge the extension starts runs them (EX-10).
+    // The machine's own programs, no stubs: dot on PATH, drawio named
+    // by SYSML_DRAWIO where the install's name differs (Windows'
+    // draw.io.exe). A program the machine lacks skips the test, naming
+    // it — the Servicetest rule.
+    const named = (env: string | undefined, fallback: string) => {
+      const name = env ?? fallback;
+      if (path.isAbsolute(name) || name.includes(path.sep)) {
+        return fs.existsSync(name) ? name : "";
+      }
+      const lookup = process.platform === "win32" ? "where" : "which";
+      try {
+        return cp.execSync(`${lookup} ${name}`, { encoding: "utf8" }).trim() !== "" ? name : "";
+      } catch {
+        return "";
+      }
+    };
+    const dot = named(process.env.SYSML_DOT, "dot");
+    const drawio = named(process.env.SYSML_DRAWIO, "drawio");
+    if (!dot || !drawio) {
+      console.log(`[test] skip: the bridge renders with dot=${dot || "-"}, drawio=${drawio || "-"}`
+        + " (SYSML_DOT, SYSML_DRAWIO name them)");
+      this.skip();
+    }
     const cfg0 = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     const port = cfg0.get<number>("port")!;
     const url = `http://127.0.0.1:${port}/`;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sysml-stubs-"));
-    const dot = path.join(dir, "dot");
-    const drawio = path.join(dir, "drawio");
-    fs.writeFileSync(dot, "#!/bin/sh\nprintf '<svg xmlns=\"http://www.w3.org/2000/svg\"><title>stub dot</title></svg>'\n");
-    fs.writeFileSync(drawio, `#!/bin/sh
-out=""
-prev=""
-for a in "$@"; do
-  if [ "$prev" = "-o" ]; then out="$a"; fi
-  prev="$a"
-done
-printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>' > "$out"
-`);
-    fs.chmodSync(dot, 0o755);
-    fs.chmodSync(drawio, 0o755);
     const cfg = vscode.workspace.getConfiguration("sysml-publisher", workspace().uri);
     await cfg.update("dotPath", dot, vscode.ConfigurationTarget.Workspace);
     await cfg.update("drawioPath", drawio, vscode.ConfigurationTarget.Workspace);
     try {
       await vscode.commands.executeCommand("sysml-publisher.previewSite");
       await waitFor("the site manifest", () => fs.existsSync(manifest()));
-      // Each program rendering is an image whose SVG is the stub's: a
-      // data URI decoded back names the program that drew it. The
-      // renderings are the view page's on-demand answer (PLAN.md).
-      // Without the bridge these were the placeholder and the source
-      // listing.
+      // Each program rendering is an image whose SVG is the program's:
+      // graphviz's own comment marks the dot rendering, and a
+      // non-graphviz SVG image is the drawio export's. The renderings
+      // are the view page's on-demand answer (PLAN.md). Without the
+      // bridge these were the placeholder and the source listing.
       const doc = await pageDoc(url, "P::S");
       const html = [...doc.page.own, ...doc.page.inherited].join("\n");
       const images = [...html.matchAll(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/g)]
         .map((m) => Buffer.from(m[1], "base64").toString("utf8"));
-      assert.ok(images.some((svg) => svg.includes("stub dot")), `the dot rendering is the bridge's dot's (${images.length} images)`);
-      assert.ok(images.some((svg) => svg.includes("stub drawio")), `the drawio rendering is the bridge's export's (${images.length} images)`);
+      assert.ok(images.some((svg) => svg.includes("Generated by graphviz")),
+        `the dot rendering is graphviz's (${images.length} images)`);
+      assert.ok(images.some((svg) => svg.includes("<svg") && !svg.includes("graph0")),
+        `the drawio rendering is the export's SVG (${images.length} images)`);
       console.log("[test] the program renderings rendered through the bridge");
     } finally {
       await cfg.update("dotPath", undefined, vscode.ConfigurationTarget.Workspace);
       await cfg.update("drawioPath", undefined, vscode.ConfigurationTarget.Workspace);
-      fs.rmSync(dir, { recursive: true, force: true });
       await vscode.commands.executeCommand("sysml-publisher.stopPreview");
     }
   });
@@ -419,7 +486,22 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
         "the working plugin's macro is still on the page");
     } finally {
       fs.writeFileSync(model, original);
-      fs.rmSync(macrosDir, { recursive: true, force: true });
+      // The removal waits for the engine's hands to be off the files:
+      // the restored model's republish reads the macros' plugins during
+      // its build, and the build runs on the extension host's single
+      // thread — an open fd outlives the removal's every try until the
+      // build is done (the 2026-12-31 run's ENOTEMPTY, then the
+      // hook's EPERM on greet.rb with the VM's bugreport beside it).
+      // A dead engine is no wait: the removal below does its best.
+      try {
+        const t2 = JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt;
+        await waitFor("the rebuild following the restored model", () => {
+          return JSON.parse(fs.readFileSync(manifest(), "utf8")).generatedAt !== t2;
+        }, 60000);
+      } catch {
+        // best effort: the engine is not rebuilding; remove anyway
+      }
+      rmForce(macrosDir);
     }
     // The fixed workspace republishes clean: the model restored, the
     // Wheel page's fresh render (the rebuild dropped the page caches)
@@ -539,12 +621,16 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       // window into the boot from outside, PLAN.md): the last stored
       // phase names where the boot is when it does not complete. The
       // wait's timeout carries the page's and the panel's voices — the
-      // failure names its layer, not just its wait.
+      // failure names its layer, not just its wait. Each phase's
+      // payload is kept as it passes — the index-built phase carries
+      // the worker's own hash, what a stale answer is judged against.
+      const phases = new Map<string, string>();
       let lastPhase = "";
       try {
         await waitFor("the worker's boot", async () => {
           const r = await getBody(`${url}client-render/_boot`);
           if (r.status === 200) {
+            phases.set((JSON.parse(r.text) as { phase?: string }).phase ?? "", r.text);
             lastPhase = (JSON.parse(r.text) as { phase?: string }).phase ?? "";
             return lastPhase === "booted";
           }
@@ -567,7 +653,19 @@ printf '<svg xmlns="http://www.w3.org/2000/svg"><title>stub drawio</title></svg>
       const client = JSON.parse(
         (await getBody(`${url}client-render/${encodeURIComponent("P::Wheel")}`)).text,
       );
-      assert.strictEqual(client.doc.status, "ok", "the worker's render succeeded");
+      // The hashes the answer's staleness rode on: the served shell's
+      // (index.json) against the worker's own (the index-built phase's
+      // servedHash) — a stale answer is one hash not being the other,
+      // and the assert names both instead of leaving the divergence
+      // unnamed.
+      const served = JSON.parse((await getBody(`${url}index.json`)).text) as { modelHash?: string };
+      const built = phases.get("index-built");
+      const servedHash = built
+        ? (JSON.parse(built) as { servedHash?: string }).servedHash ?? "?"
+        : "(no index-built phase)";
+      assert.strictEqual(client.doc.status, "ok",
+        `the worker's render succeeded (the served hash ${served.modelHash ?? "?"}, ` +
+        `the worker's ${servedHash})`);
       console.log(`[test] the worker booted in ${client.bootMs}ms and rendered in ${client.renderMs}ms` +
         `, ${client.records.length} record(s) rode along`);
       // The parity: the worker's page is the page endpoint's, exactly —

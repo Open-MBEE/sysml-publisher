@@ -15,11 +15,22 @@ import { fileURLToPath } from "node:url";
 const EXT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORKSPACE = path.join(EXT, "test-workspace");
 const REPO = path.resolve(EXT, "..", "..");
+const SERVICE = process.env.SYSML_SERVICE_BIN ?? "/home/pete/go/bin/sysml-grpc";
+const CHROMIUM = process.env.SYSML_CHROMIUM ?? "/usr/bin/chromium";
+
+if (!fs.existsSync(SERVICE)) {
+  console.log(`[probe] skip: no sysml-grpc at ${SERVICE} (SYSML_SERVICE_BIN names one)`);
+  process.exit(0);
+}
+if (!fs.existsSync(CHROMIUM)) {
+  console.log(`[probe] skip: no Chromium at ${CHROMIUM} (SYSML_CHROMIUM names one)`);
+  process.exit(0);
+}
 const { startServer } = await import(path.join(EXT, "out", "src", "serve.js"));
 
 // The service: the binary the extension's setting names, run the way
 // Service.serve runs it, the first stdout line the address to dial.
-const service = cp.spawn("/home/pete/go/bin/sysml-grpc",
+const service = cp.spawn(SERVICE,
   ["-port", "0", "-report-address", "-health-port", "0", "-host", "127.0.0.1"],
   { stdio: ["ignore", "pipe", "pipe"] });
 const address = await new Promise((resolve, reject) => {
@@ -175,7 +186,7 @@ const server = await startServer(siteDir, 0, bridge, [
 const port = new URL(server.url).port;
 console.log(`[probe] serving ${server.url}`);
 
-const chrome = cp.spawn("/usr/bin/chromium", [
+const chrome = cp.spawn(CHROMIUM, [
   "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
   "--enable-logging=stderr", "--v=0",
   `--user-data-dir=${fs.mkdtempSync(path.join(os.tmpdir(), "wiring-probe-chrome-"))}`,
