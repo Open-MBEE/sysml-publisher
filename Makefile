@@ -8,7 +8,7 @@
 # (SYSML_CHROMIUM names another).
 
 .PHONY: test test-ruby test-unit test-parity test-probes test-integration \
-        vscode-build vscode-assets vscode-package vscode-test \
+        vscode-build vscode-compile vscode-assets vscode-package vscode-test \
         vscode-test-unit vscode-test-integration
 .NOTPARALLEL:
 
@@ -27,19 +27,26 @@ test-ruby:
 test-unit:
 	cd editors/vscode && npm run test:unit
 
+# The extension's compiled output (out/src): the probes import the
+# serve module from it, and a fresh checkout has no out/ — the
+# integration suite compiles through its own npm chain, these two
+# targets carry the prerequisite themselves.
+vscode-compile:
+	cd editors/vscode && npx tsc -p ./
+
 # The parity corpus: every documented page of every parsing fixture
 # rendered twice — the browser worker and the Ruby driver — and compared
 # field by field. The worker boots from ruby/, so the assets must be
-# current.
-test-parity: vscode-assets
+# current, and the serve import wants the compiled out/.
+test-parity: vscode-compile vscode-assets
 	cd editors/vscode && npm run test:parity
 
 # The headless probes: the worker's boot, the shell's wiring, the panel's
 # reloads, the user's click flow — each against a service of its own, no
 # VS Code window. They skip without Chromium (SYSML_CHROMIUM names
-# another), and the worker boots from ruby/, so the assets must be
-# current.
-test-probes: vscode-assets
+# another), the worker boots from ruby/, so the assets must be current,
+# and their serve imports want the compiled out/.
+test-probes: vscode-compile vscode-assets
 	cd editors/vscode && node scripts/boot-probe.mjs
 	cd editors/vscode && node scripts/wiring-probe.mjs
 	cd editors/vscode && node scripts/panel-probe.mjs
