@@ -155,6 +155,17 @@ jobs:
       - name: Install graphviz (the views tests' dot)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz
 
+      # The bridge test's drawio export: the desktop app's .deb, whose
+      # electron needs the sandbox out of the way on the runner.
+      - name: Install drawio (the bridge test's export)
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb
+          url=$(curl -fsSL https://api.github.com/repos/jgraph/drawio-desktop/releases/latest \
+            | grep -oE 'https://[^"]+/drawio-amd64-[0-9][^"]*\.deb' | head -1)
+          curl -fsSL -o /tmp/drawio.deb "$url"
+          sudo apt-get install -y /tmp/drawio.deb
+          echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
+
       # The suites, one by one, each's verdict and duration into the
       # summary: the step's Markdown is the run's Summary page, and the
       # report job's comment is built from the same file. A failed
@@ -234,6 +245,16 @@ jobs:
             github.com/Open-MBEE/OpenSysML/cmd/sysml-grpc@v0.14.1-0.20261227050232-b39cbbc237af
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
+      # The bridge test renders with the machine's own programs: the
+      # same installs the extension job carries.
+      - name: Install the layout programs
+        shell: pwsh
+        run: |
+          choco install -y graphviz drawio
+          Add-Content $env:GITHUB_PATH "C:\Program Files\Graphviz\bin"
+          Add-Content $env:GITHUB_PATH "C:\Program Files\draw.io"
+          Add-Content $env:GITHUB_ENV "SYSML_DRAWIO=C:\Program Files\draw.io\draw.io.exe"
+
       - name: Install dependencies
         run: npm ci
         working-directory: editors/vscode
@@ -243,6 +264,18 @@ jobs:
         working-directory: editors/vscode
         env:
           SYSML_TEST_WEBVIEW: "1"
+          # The spec reporter's output does not survive the host's
+          # plumbing silently — here it must: the run's failures name
+          # themselves in the log.
+          SYSML_TEST_REPORTER: spec
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-integration-results
+          path: editors/vscode/test-results.json
+          if-no-files-found: ignore
 
   # The PR comment: one per PR (matched by a marker), replaced each
   # run, so the conversation carries the latest results without the
