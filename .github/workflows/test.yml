@@ -150,6 +150,11 @@ jobs:
           echo "SYSML_CHROMIUM=$(ls "$HOME/.cache/ms-playwright"/chromium-*/chrome-linux*/chrome | head -1)" \
             >> "$GITHUB_ENV"
 
+      # The real stack's graphviz: the views tests' dot renders, from
+      # the distro (the Docker image carries it; CI installs it here).
+      - name: Install graphviz (the views tests' dot)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends graphviz
+
       # The suites, one by one, each's verdict and duration into the
       # summary: the step's Markdown is the run's Summary page, and the
       # report job's comment is built from the same file. A failed
