@@ -52,7 +52,7 @@ test-probes: vscode-assets
 # assets itself — a stale dist/ or ruby/ is never the problem.
 test-integration:
 	rm -f editors/vscode/test-workspace/.vscode/settings.json \
-	      /tmp/sysml-preview-records-*.jsonl \
+	      /tmp/sysml-publisher-records-*.jsonl \
 	      editors/vscode/test-results.json
 	cd editors/vscode && SYSML_TEST_WEBVIEW=1 npm run test:integration
 
