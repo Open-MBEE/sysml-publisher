@@ -1,0 +1,93 @@
+# Copyright 2026 Petr Mukhachev
+# SPDX-License-Identifier: Apache-2.0
+# nightly.yml — build the VS Code extension every night, keep the last
+# 10 nightlies.
+#
+# The same build as release.yml (the packaging needs Ruby and the
+# gems, see its comment), but on a schedule and without a release: the
+# .vsix lands as the run's artifact, named with its date, and a prune
+# step deletes older nightly artifacts so the last ten remain.
+# GitHub's retention setting is time-based only (retention-days), so
+# the count is kept here.
+name: nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *" # 03:00 UTC, nightly
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: write # the prune deletes old nightly artifacts
+
+jobs:
+  vsix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The tool's Ruby and its gems, at the repo root where the Gemfile
+      # is: the assets step copies the pure-Ruby gems (asciidoctor,
+      # connectrpc) out of vendor/bundle, which bundle install fills
+      # (the committed .bundle/config pins BUNDLE_PATH there). The repo
+      # needs Ruby 3.4 (see AGENTS.md §2).
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: editors/vscode
+
+      - name: Unit tests
+        run: npm run test:unit
+        working-directory: editors/vscode
+
+      - name: Package the extension
+        run: npm run package
+        working-directory: editors/vscode
+
+      # The .vsix carries the packaged version's name
+      # (sysml-preview-<version>.vsix), identical every night; rename it
+      # with the date, so a nightly is tellable from the release build
+      # and from the night before.
+      - name: Rename the vsix with the date
+        run: |
+          date=$(date -u +%Y%m%d)
+          for f in editors/vscode/*.vsix; do
+            mv "$f" "${f%.vsix}-nightly-${date}.vsix"
+          done
+          ls editors/vscode/*.vsix
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sysml-preview-nightly-${{ github.run_number }}
+          path: editors/vscode/*.vsix
+          if-no-files-found: error
+
+      # Keep only the last ten nightly artifacts: list the run's
+      # artifacts named sysml-preview-nightly-*, newest first, and
+      # delete everything past the tenth. Other artifacts (a release
+      # run's sysml-preview-vsix) are left alone — the name prefix is
+      # the nightly's.
+      - name: Prune old nightly artifacts (keep 10)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: 10
+        run: |
+          mapfile -t ids < <(gh api "repos/$REPO/actions/artifacts?per_page=100" --paginate \
+            --jq '.artifacts[] | select(.name | startswith("sysml-preview-nightly-")) | .id')
+          echo "nightly artifacts found: ${#ids[@]}"
+          for id in "${ids[@]:$KEEP}"; do
+            echo "deleting artifact $id"
+            gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+          done
