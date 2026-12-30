@@ -205,7 +205,7 @@ jobs:
           # no display).
           suite integration xvfb-run -a make test-integration
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "$summary" > summary.md
+          cat "$summary" > summary.md
           exit "$overall"
 
       # The summary and the logs ride along as the run's artifacts; the
