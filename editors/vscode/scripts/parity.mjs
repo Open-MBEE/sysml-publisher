@@ -218,14 +218,17 @@ for (const name of fixtures) {
     console.log(`[parity] ${name}: no documented pages — nothing to compare`);
     continue;
   }
+  const started = Date.now();
   const client = await runClient(name, ws, server);
   let pageMismatches = 0;
+  const fixtureMismatches = [];
   for (const qn of qns) {
     totalPages++;
     const a = server.pages[qn];
     const b = client.get(qn);
     if (!b) {
       pageMismatches++;
+      fixtureMismatches.push(`${qn}: the worker answered nothing`);
       mismatches.push(`${name} ${qn}: the worker answered nothing`);
       continue;
     }
@@ -236,6 +239,7 @@ for (const name of fixtures) {
       const sa = JSON.stringify(a), sb = JSON.stringify(b);
       let at = 0;
       while (at < sa.length && sa[at] === sb[at]) at++;
+      fixtureMismatches.push(`${qn}: differs at ${sa.slice(Math.max(0, at - 40), at + 80)}`);
       mismatches.push(`${name} ${qn}: differs at ${sa.slice(Math.max(0, at - 40), at + 80)}`);
       const dir = path.join(mismatchDir, name);
       fs.mkdirSync(dir, { recursive: true });
@@ -243,7 +247,10 @@ for (const name of fixtures) {
       fs.writeFileSync(path.join(dir, `${qn.replace(/[^\w]/g, "_")}.client.json`), JSON.stringify(b, null, 2));
     }
   }
-  console.log(`[parity] ${name}: ${qns.length} pages, ${pageMismatches === 0 ? "parity" : `${pageMismatches} MISMATCH(ES)`}`);
+  console.log(`[parity] ${name}: ${qns.length} pages, ` +
+    (pageMismatches === 0 ? "parity" : `${pageMismatches} MISMATCH(ES)`) +
+    ` (${Math.round((Date.now() - started) / 1000)}s)` +
+    (fixtureMismatches.length ? ` — first: ${fixtureMismatches[0]}` : ""));
   fs.rmSync(ws, { recursive: true, force: true });
 }
 

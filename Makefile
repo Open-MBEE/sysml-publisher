@@ -28,11 +28,15 @@ test-unit:
 	cd editors/vscode && npm run test:unit
 
 # The extension's compiled output (out/src): the probes import the
-# serve module from it, and a fresh checkout has no out/ — the
+# serve module from it, and a fresh checkout has no out/ —
+# the
 # integration suite compiles through its own npm chain, these two
-# targets carry the prerequisite themselves.
+# targets carry the prerequisite themselves. The build is esbuild's:
+# it also bundles the browser worker's client-engine.js into ruby/,
+# which the worker boots from — without it the worker never boots and
+# every parity page answers nothing (the CI run of 2026-12-30).
 vscode-compile:
-	cd editors/vscode && npx tsc -p ./
+	cd editors/vscode && npx tsc -p ./ && npm run build
 
 # The parity corpus: every documented page of every parsing fixture
 # rendered twice — the browser worker and the Ruby driver — and compared

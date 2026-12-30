@@ -71,21 +71,41 @@ function grpcBinary(): Promise<string> {
 // so unrelated sysml-grpc runs are not counted). The tests count
 // before a preview and after its stop: EX-5's rule that the service
 // the extension started goes down with it.
+//
+// lastCountProbe is the count query's raw answer, its stderr when the
+// query failed, for the wait's error to carry and the run's log to
+// show — a count that never grows then names its query (the Windows
+// run of 2026-12-30 timed out with the service provably running, the
+// manifest written: the probe's own words say why).
+let lastCountProbe = "";
+
 function sysmlGrpcCount(): Promise<number> {
   return new Promise((resolve) => {
     if (process.platform === "win32") {
-      // Windows' process table: the command line comes from the CIM
-      // query (tasklist cannot show it), the image name filters, the
-      // service's own flag confirms. Only single quotes inside, so the
-      // cmd -in-between leaves the PowerShell command as written.
-      cp.exec(
-        "powershell -NoProfile -Command \"(Get-CimInstance Win32_Process | "
-          + "Where-Object { $_.Name -eq 'sysml-grpc.exe' -and $_.CommandLine -like '*-report-address*' }).Count\"",
-        (err, stdout) => {
-          const n = Number.parseInt(err ? "" : stdout.trim(), 10);
-          resolve(Number.isFinite(n) ? n : 0);
-        },
-      );
+      // tasklist first: the image name is the whole match a fresh
+      // runner needs (nothing else runs sysml-grpc there). The CIM
+      // query is the fallback, its command line filtering what the
+      // name alone could count a stranger as.
+      cp.exec('tasklist /FI "IMAGENAME eq sysml-grpc.exe" /FO CSV /NH', (err, stdout) => {
+        if (!err) {
+          const n = stdout.split("\n")
+            .filter((l) => l.trim().startsWith('"sysml-grpc.exe"'))
+            .length;
+          lastCountProbe = `tasklist: ${stdout.trim().slice(0, 200) || "(no output)"}`;
+          resolve(n);
+          return;
+        }
+        cp.exec(
+          "powershell -NoProfile -Command \"(Get-CimInstance Win32_Process | "
+            + "Where-Object { $_.Name -eq 'sysml-grpc.exe' -and $_.CommandLine -like '*-report-address*' }).Count\"",
+          (err2, stdout2) => {
+            lastCountProbe = `cim: err=${String(err2?.message ?? "").slice(0, 120)}` +
+              ` out=${stdout2.trim().slice(0, 80)}`;
+            const n = Number.parseInt(err2 ? "" : stdout2.trim(), 10);
+            resolve(Number.isFinite(n) ? n : 0);
+          },
+        );
+      });
       return;
     }
     cp.exec("ps -eo args=", (err, stdout) => {
@@ -174,7 +194,8 @@ async function waitFor(what: string, ok: () => boolean | Promise<boolean>, ms = 
   const deadline = Date.now() + ms;
   while (!(await ok())) {
     if (Date.now() > deadline) {
-      throw new Error(`timed out waiting for ${what}`);
+      throw new Error(`timed out waiting for ${what}` +
+        (lastCountProbe ? ` (the count query's last answer: ${lastCountProbe})` : ""));
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -220,17 +241,39 @@ suite("SysML Publisher over the real stack", () => {
     await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
+// rmForce removes a path rmSync alone cannot always: on Windows, an
+// engine still winding down (a preview's stop is a request, its last
+// writes land after it) can create entries while the removal walks the
+// tree, and the removal dies ENOTEMPTY — the 2026-12-30 Windows run's
+// hook failure. A few tries ride the race out; the last failure names
+// the tree's remains.
+function rmForce(p: string, tries = 6): void {
+  for (let i = 1; ; i++) {
+    try {
+      fs.rmSync(p, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      if (i === tries) {
+        const remains = fs.existsSync(p) ? fs.readdirSync(p).slice(0, 10).join(", ") : "";
+        throw new Error(`rmSync ${p} after ${tries} tries: ${String(e)}` +
+          (remains ? ` (remains: ${remains})` : ""));
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+    }
+  }
+}
+
   setup(() => {
     // A previous run may have left a broken model behind (a timed-out
     // test's finally does not run): the suite starts clean.
-    fs.rmSync(site(), { recursive: true, force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "model", "bad.sysml"), { force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "macros"), { recursive: true, force: true });
+    rmForce(site());
+    rmForce(path.join(workspace().uri.fsPath, "model", "bad.sysml"), 2);
+    rmForce(path.join(workspace().uri.fsPath, "macros"));
   });
 
   teardown(async () => {
-    fs.rmSync(path.join(workspace().uri.fsPath, "model", "bad.sysml"), { force: true });
-    fs.rmSync(path.join(workspace().uri.fsPath, "macros"), { recursive: true, force: true });
+    rmForce(path.join(workspace().uri.fsPath, "model", "bad.sysml"), 2);
+    rmForce(path.join(workspace().uri.fsPath, "macros"));
     await vscode.commands.executeCommand("sysml-publisher.stopPreview");
   });
 
@@ -242,6 +285,7 @@ suite("SysML Publisher over the real stack", () => {
     const url = `http://127.0.0.1:${port}/`;
 
     const before = await sysmlGrpcCount();
+    console.log(`[test] service count before: ${before} (${lastCountProbe || "no probe"})`);
     await vscode.commands.executeCommand("sysml-publisher.previewSite");
     await waitFor("the site manifest", () => fs.existsSync(manifest()));
     console.log("[test] manifest written");
