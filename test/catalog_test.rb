@@ -91,8 +91,9 @@ module SysmlPublisher
         cases.each do |(page, header, rows)|
           h, r, warnings = catalog_of("sysml-catalog::[]", page)
           assert_empty warnings, page
-          assert_equal header, h, page
-          assert_equal rows, r, page
+          # nil expects the line dropped: no table at all.
+          header.nil? ? assert_nil(h, page) : assert_equal(header, h, page)
+          header.nil? ? assert_nil(r, page) : assert_equal(rows, r, page)
         end
       end
 
