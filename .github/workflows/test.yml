@@ -290,10 +290,6 @@ jobs:
         working-directory: editors/vscode
         env:
           SYSML_TEST_WEBVIEW: "1"
-          # The spec reporter's output does not survive the host's
-          # plumbing silently — here it must: the run's failures name
-          # themselves in the log.
-          SYSML_TEST_REPORTER: spec
 
       - name: Upload the results
         if: always()
