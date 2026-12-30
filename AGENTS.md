@@ -888,12 +888,35 @@ What is worth knowing to change it:
   change is a restart), driven by `evalAsync` — one call per publish.
   The workspace folder is preopened at `/workspace` and the extension's
   `ruby/` at `/app` (the driver's load paths); settings travel by ENV.
-  **The records reach the manager through a records file**: Node's WASI
-  takes fd numbers as stdout, so the driver's stdout goes to a temp
-  file the manager tails. A `consolePrinter` overlay was tried first
-  and cannot work — Ruby writes to its stdio during boot, before the
-  overlay can learn the instance's memory, and the host dies on the
-  first write.
+  **The WASI surface is the browser shim's over the real fs**
+  (`src/nodeFsWasi.ts`, with `src/browser_wasi_shim.d.ts` the ambient
+  typings for the shim's ESM-only module): Node's built-in `wasi`
+  module does not implement `fd_readdir` on Windows — uvwasi's own
+  gap, unfixed through Node 24 (nodejs/uvwasi#11) — and the engine's
+  first `Dir[]` aborted the boot there; the worker's in-memory shim
+  never met it. The fd classes answer the same syscalls from
+  `node:fs`: `NodeFsPreopen` the two mounts, `NodeOpenDir` the
+  readdir walk, `NodeOpenFile` the files with the offset the shim's
+  `fd_seek`/`fd_tell` speak. Two shim quirks are worked around in the
+  file, each with its comment: `Filestat.write_bytes` writes `atim`
+  over `size` (real timestamps garbled the size — "file too big for
+  single read"), so a `WasiFilestat` subclass writes the spec's
+  layout; and `path_rename` must bypass the base class, which
+  emulates the syscall as unlink+link over in-memory inodes a
+  real-disk directory cannot ride — `NodeWasi` calls `fs.renameSync`,
+  so the site swap stays atomic (CLI-4). A third is the guests':
+  Ruby's wasm build passes `rights_base=0` for every open, which the
+  shim's in-memory files ignore but a real fs does not — every file
+  would open read-only and the first write fail EBADF-as-I/O-error;
+  the mode therefore comes from `oflags` and `fdflags` (CREAT, TRUNC
+  or APPEND is a write open), rights the guest does ask for are
+  honored.
+  **The records reach the manager through a records file**: the
+  driver's stdout is fd slots in the shim's table, so the driver's
+  stdout goes to a temp file the manager tails. A `consolePrinter`
+  overlay was tried first and cannot work — Ruby writes to its stdio
+  during boot, before the overlay can learn the instance's memory,
+  and the host dies on the first write.
 - **The extension host's `fetch` is Electron's**, and its proxy
   handling **ends the host on a refused connection** (found when the
   integration test probed a just-closed server; a `beforeExit` check
@@ -1384,6 +1407,19 @@ identifier beyond `element` and `location`.
 
 ## 12. Upstream issues (to report or fix in the dependencies)
 
+- **Node's WASI (uvwasi)**: `fd_readdir` is unimplemented on Windows
+  (nodejs/uvwasi#11, closed without a fix; still ENOSYS through Node
+  24) — any `Dir[]` under a preopen fails there. Worked around by
+  running the browser shim's syscalls over `node:fs` in the extension
+  host (§5.6); the same gap in other projects' records: rust-lang#130699,
+  kotlinx-io#312 (both point at uvwasi).
+- **@bjorn3/browser_wasi_shim (0.4.x)**: `Filestat.write_bytes`
+  writes `atim` at +38 over `size` at +32, so any nonzero timestamps
+  garble the size (the in-memory filestats carry zero times and never
+  meet it); the base `Fd.path_rename` is never dispatched — the WASI
+  class emulates the syscall as unlink+link over in-memory inodes,
+  which a real-disk directory cannot ride. Both worked around in
+  `src/nodeFsWasi.ts` (§5.6); worth reporting upstream.
 - **Asciidoctor (gem)**: the per-document registry reset re-activates
   only groups; a directly registered extension is dropped silently.
   Worked around with the group pattern (§9, §6.9); a library shouldn't

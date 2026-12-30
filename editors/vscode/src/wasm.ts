@@ -4,19 +4,21 @@
 // and runs the Ruby driver's publish loop. Every publish is one
 // evalAsync call on a VM that lives across publishes.
 //
-// Records reach the manager through a records file: Node's WASI takes
-// fd numbers as stdout, so the driver's stdout (one NDJSON record per
-// line, CLI-6) goes to a file the manager tails — the same read-fresh
-// rule the site manifest follows (PT-7). An overlay that decoded writes
-// in memory was tried first (consolePrinter) and cannot work: Ruby
-// writes to its stdio during boot, before the overlay can learn the
-// instance's memory, and the extension host dies on the first write.
+// Records reach the manager through a records file: the driver's
+// stdout (one NDJSON record per line, CLI-6) is written there by the
+// shim's stdout fds and the manager tails the file — the same
+// read-fresh rule the site manifest follows (PT-7). An overlay that
+// decoded writes in memory was tried first (consolePrinter) and cannot
+// work: Ruby writes to its stdio during boot, before the overlay can
+// learn the instance's memory, and the extension host dies on the
+// first write.
 
-import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "fs";
+import { closeSync, openSync, readFileSync, readSync, statSync, writeFileSync, writeSync } from "fs";
 import * as os from "os";
 import * as path from "path";
 import { RubyVM } from "@ruby/wasm-wasi";
-import { WASI } from "wasi";
+import { ConsoleStdout, File as WasiFile, OpenFile } from "@bjorn3/browser_wasi_shim";
+import { NodeFsPreopen, NodeWasi } from "./nodeFsWasi";
 
 export interface EngineSettings {
   workspace: string;   // the workspace folder on disk
@@ -70,28 +72,40 @@ export async function startRuby(extensionPath: string, settings: EngineSettings)
   const readFd = openSync(recordsPath, "r");
   let readAt = 0;
 
-  const wasi = new WASI({
-    version: "preview1",
-    returnOnExit: true,
-    preopens: {
-      "/workspace": settings.workspace,
-      "/app": path.join(extensionPath, "ruby"), // the driver's lib and gems
-    },
-    stdout: writeFd,
-    stderr: writeFd,
-    env: {
-      SYSML_API: settings.api,
-      SYSML_MODEL_DIR: settings.modelDir,
-      SYSML_SITE_DIR: settings.siteDir,
-      SYSML_TITLE: settings.title,
-      SYSML_BASE_URL: settings.baseUrl,
-      SYSML_PREVIEW_URL: settings.url,
-      SYSML_MACROS_DIR: settings.macrosDir,
-      SYSML_VERBOSE: settings.verbose ? "1" : "",
-      SYSML_RENDER_BRIDGE: settings.bridge,
-      SYSML_CLIENT_RENDERER: settings.clientRenderer,
-    },
-  });
+  // The WASI surface is the browser shim's over node:fs — node:wasi's
+  // own fd_readdir answers ENOSYS on Windows, and the engine's first
+  // Dir[] aborts the boot there; the shim implements the syscalls in
+  // JavaScript. The mounts, the env and the records-file stdout are
+  // what node:wasi carried: the same two mounts, the same names.
+  const wasi = new NodeWasi(
+    [],
+    [
+      `SYSML_API=${settings.api}`,
+      `SYSML_MODEL_DIR=${settings.modelDir}`,
+      `SYSML_SITE_DIR=${settings.siteDir}`,
+      `SYSML_TITLE=${settings.title}`,
+      `SYSML_BASE_URL=${settings.baseUrl}`,
+      `SYSML_PREVIEW_URL=${settings.url}`,
+      `SYSML_MACROS_DIR=${settings.macrosDir}`,
+      `SYSML_VERBOSE=${settings.verbose ? "1" : ""}`,
+      `SYSML_RENDER_BRIDGE=${settings.bridge}`,
+      `SYSML_CLIENT_RENDERER=${settings.clientRenderer}`,
+    ],
+    [
+      new OpenFile(new WasiFile(new ArrayBuffer(0))),
+      // The driver's records (CLI-6): the captured stdout and stderr,
+      // raw NDJSON chunks into the records file the manager tails
+      // (PT-7) — no line buffering, the lines carry their own \n.
+      new ConsoleStdout((buf) => {
+        writeSync(writeFd, buf);
+      }),
+      new ConsoleStdout((buf) => {
+        writeSync(writeFd, buf);
+      }),
+      new NodeFsPreopen("/app", path.join(extensionPath, "ruby")),
+      new NodeFsPreopen("/workspace", settings.workspace),
+    ],
+  );
   const { vm } = await RubyVM.instantiateModule({ module, wasip1: wasi });
 
   const driver = readFileSync(path.join(extensionPath, "ruby", "pipeline.rb"), "utf8");

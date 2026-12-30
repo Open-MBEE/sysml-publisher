@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- The preview starts on Windows (the WASM engine boots). Node's
+  built-in WASI module does not implement directory enumeration on
+  Windows (`fd_readdir` answers ENOSYS — uvwasi's gap, unfixed
+  upstream through Node 24), so the engine's first `Dir[...]` aborted
+  the boot with `Errno::ENOSYS` before anything published. The
+  extension host now runs the browser WASI shim's syscalls over the
+  real filesystem (`src/nodeFsWasi.ts`) — the same JavaScript
+  implementations the worker's client renderer uses — so `Dir[]`,
+  `Dir.children`, `Dir.glob` and the site write all ride `node:fs`,
+  and the rename that swaps a published site in stays atomic. Two
+  shim quirks needed working around for real files: its `Filestat`
+  writes the access time over the size (real timestamps garbled the
+  size — "file too big for single read"), and Ruby's wasm build
+  passes no open rights, which a real fs must not read as read-only.
+
 ## 0.9.0 — 2026-12-27
 
 ### Fixed
