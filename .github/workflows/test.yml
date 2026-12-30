@@ -172,14 +172,26 @@ jobs:
       # suite does not stop the others.
       - name: Run the suites
         run: |
+          set -o pipefail
           summary=$(mktemp)
           overall=0
+          # Each suite's output streams as it runs (tee): a slow suite
+          # is visible while it runs, a hung one names its point. The
+          # old redirect-then-tail printed nothing until the suite
+          # ended — a hang was invisible and froze the job silently
+          # toward the six-hour limit. The timeout is generous (parity
+          # is two minutes locally; the runner is slower) — a real hang
+          # fails the suite as timed out and the others still run.
           suite() {
             name=$1; shift
             start=$SECONDS
-            if "$@" > "$name.log" 2>&1; then verdict="✅"; else verdict="❌"; overall=1; fi
+            echo "▶ $name"
+            if timeout -k 60 2400 "$@" 2>&1 | tee "$name.log"; then
+              verdict="✅"
+            else
+              verdict="❌"; overall=1
+            fi
             echo "| $name | $verdict | $((SECONDS - start))s |" >> "$summary"
-            tail -40 "$name.log"
           }
           echo "## Suites" >> "$summary"
           echo "" >> "$summary"
