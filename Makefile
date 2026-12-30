@@ -85,3 +85,11 @@ vscode-test-unit:
 
 vscode-test-integration:
 	cd editors/vscode && npm run test:integration
+
+# The site's browser assets re-vendored from the versions the root
+# package.json records: Dependabot's PRs bump it, and their checks
+# fail until this has run and the vendored banners match
+# (test/assets_test.rb).
+.PHONY: update-assets
+update-assets:
+	./scripts/update-assets
