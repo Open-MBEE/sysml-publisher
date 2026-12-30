@@ -55,9 +55,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends graphviz xvfb
-          url=$(curl -fsSL https://api.github.com/repos/jgraph/drawio-desktop/releases/latest \
-            | grep -oE 'https://[^"]+/drawio-amd64-[0-9][^"]*\.deb' | head -1)
-          curl -fsSL -o /tmp/drawio.deb "$url"
+          # The latest release's tag, from the redirect (the API's
+          # unauthenticated quota is spent by the runner's shared
+          # address — the 2026-12-31 run's 403): releases/latest
+          # answers a redirect whose Location carries the tag, no API
+          # key, no quota. The asset lives under releases/download,
+          # not under the redirect's /tag/ path.
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            https://github.com/jgraph/drawio-desktop/releases/latest)
+          ver=${url##*/v}
+          curl -fsSL -o /tmp/drawio.deb \
+            "${url%/tag/*}/download/v$ver/drawio-amd64-$ver.deb"
           sudo apt-get install -y /tmp/drawio.deb
 
       - name: Give the drawio export a display
@@ -160,9 +168,15 @@ jobs:
       - name: Install drawio (the bridge test's export)
         run: |
           sudo apt-get install -y --no-install-recommends xvfb
-          url=$(curl -fsSL https://api.github.com/repos/jgraph/drawio-desktop/releases/latest \
-            | grep -oE 'https://[^"]+/drawio-amd64-[0-9][^"]*\.deb' | head -1)
-          curl -fsSL -o /tmp/drawio.deb "$url"
+          # The tag from the redirect, not the API (the runner's shared
+          # address spends the unauthenticated quota — the 2026-12-31
+          # run's 403). The asset lives under releases/download, not
+          # under the redirect's /tag/ path.
+          url=$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+            https://github.com/jgraph/drawio-desktop/releases/latest)
+          ver=${url##*/v}
+          curl -fsSL -o /tmp/drawio.deb \
+            "${url%/tag/*}/download/v$ver/drawio-amd64-$ver.deb"
           sudo apt-get install -y /tmp/drawio.deb
           echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
 
