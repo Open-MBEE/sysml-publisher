@@ -869,12 +869,19 @@ export class PipelineManager implements vscode.Disposable {
   }
 
   // failureDetail is the last error record's message, what the
-  // command line's own failure detail is.
+  // command line's own failure detail is. The record's `error` keyword
+  // (the driver's `publishing failed; nothing written` carries the
+  // exception there) is appended, so the toast says why, not only that.
   private failureDetail(): string | undefined {
     for (let i = this.lines.length - 1; i >= 0; i--) {
       const r = parseRecord(this.lines[i]);
       if (r && r.level === "error") {
-        return typeof r.msg === "string" ? r.msg : undefined;
+        const msg = typeof r.msg === "string" ? r.msg : "";
+        const error = typeof r.error === "string" && r.error !== "" ? r.error : undefined;
+        if (!msg) {
+          return undefined;
+        }
+        return error ? `${msg}: ${error}` : msg;
       }
     }
     return rawLines(this.lines).pop();

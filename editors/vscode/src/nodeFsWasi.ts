@@ -13,6 +13,7 @@
 
 import {
   closeSync,
+  constants as fsConstants,
   fsyncSync,
   fstatSync,
   mkdirSync,
@@ -261,13 +262,20 @@ class NodeDirFd extends Fd {
       const writeIntent = wantWrite ||
         (oflags & (wasi.OFLAGS_CREAT | wasi.OFLAGS_TRUNC)) !== 0 ||
         (fd_flags & 1 /* FDFLAGS_APPEND */) !== 0;
-      let flags = wantWrite ? (wantRead ? 2 /* O_RDWR */ : 1 /* O_WRONLY */)
-        : writeIntent ? 2 /* O_RDWR */ : 0 /* O_RDONLY */;
+      // The access mode and the creation flags come from Node's own
+      // constants: their numbers are platform-specific (on Windows
+      // O_CREAT is 0o400, not POSIX's 0o100, and the POSIX value openSync
+      // rejects with EINVAL).
+      let flags = wantWrite ? (wantRead ? fsConstants.O_RDWR : fsConstants.O_WRONLY)
+        : writeIntent ? fsConstants.O_RDWR : fsConstants.O_RDONLY;
       if ((oflags & wasi.OFLAGS_CREAT) !== 0) {
-        flags |= (oflags & wasi.OFLAGS_EXCL) !== 0 ? 0o200 : 0o100;
+        flags |= fsConstants.O_CREAT;
+        if ((oflags & wasi.OFLAGS_EXCL) !== 0) {
+          flags |= fsConstants.O_EXCL;
+        }
       }
       if ((oflags & wasi.OFLAGS_TRUNC) !== 0) {
-        flags |= 0o1000;
+        flags |= fsConstants.O_TRUNC;
       }
       // APPEND starts at the end; the writes that follow are sequential
       // appends of their own.
