@@ -5,7 +5,10 @@
 source "https://rubygems.org"
 
 gem "asciidoctor", "~> 2.0.26"
-gem "grpc", "~> 1.86"
+# The CLI's gRPC client: the native gem ships no Windows build and its
+# build fails there; Windows runs ride the Connect client below (DS-5),
+# so the gem installs where it can be used.
+gem "grpc", "~> 1.86", install_if: -> { !Gem.win_platform? }
 # grpc 1.86 admits google-protobuf < 5, but its service DSL expects
 # marshal/unmarshal methods that modern protobuf no longer has; pin the
 # version the pairing is tested against.
