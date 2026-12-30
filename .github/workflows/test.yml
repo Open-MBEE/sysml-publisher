@@ -102,17 +102,16 @@ jobs:
         working-directory: editors/vscode
 
       # The parity corpus and the probes drive a headless Chromium;
-      # Playwright's build stands in for a distro package (the runner
-      # ships none), named by SYSML_CHROMIUM. 1.66 is the first stable
-      # line whose dependency map covers ubuntu 26.04. The firefox
-      # group's libraries come with it for the integration suite:
-      # VS Code's Electron wants the GTK-3 family the headless
-      # Chromium's list lacks, and the same maintained 26.04 mapping
-      # names the packages.
+      # Playwright (the project's devDependency) installs its build and
+      # the system libraries, and SYSML_CHROMIUM names the binary for
+      # the probes. The firefox group's libraries come with it for the
+      # integration suite: VS Code's Electron wants the GTK-3 family
+      # the headless Chromium's list lacks, and the same maintained
+      # 26.04 mapping names the packages.
       - name: Install Chromium
         run: |
-          npx -y playwright@1.66.1 install --with-deps chromium
-          npx -y playwright@1.66.1 install-deps firefox
+          npx playwright install --with-deps chromium
+          npx playwright install-deps firefox
           echo "SYSML_CHROMIUM=$(ls "$HOME/.cache/ms-playwright"/chromium-*/chrome-linux*/chrome | head -1)" \
             >> "$GITHUB_ENV"
 

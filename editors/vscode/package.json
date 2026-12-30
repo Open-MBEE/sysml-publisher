@@ -88,7 +88,11 @@
         },
         "sysml-publisher.clientRenderer": {
           "type": "string",
-          "enum": ["auto", "browser", "server"],
+          "enum": [
+            "auto",
+            "browser",
+            "server"
+          ],
           "default": "auto",
           "description": "Where the preview's pages render (PLAN.md, M3). auto: the preview's webview boots the engine in a worker of its own — the same driver over a filesystem seeded from the served engine files — and renders there, falling back to the page endpoint when the worker fails (one attempt per shell). browser: the worker renders, no fallback. server: the pages answer from the preview's page endpoint, rendered by the extension's engine. A settings change takes a restart."
         }
@@ -116,6 +120,7 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "mocha": "^12.0.3",
+    "playwright": "^1.66.1",
     "typescript": "~5.9.0"
   },
   "dependencies": {
