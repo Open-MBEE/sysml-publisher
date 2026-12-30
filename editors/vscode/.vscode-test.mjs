@@ -34,7 +34,11 @@ export default defineConfig({
   mocha: {
     timeout: 300000,
     reporter: process.env.SYSML_TEST_REPORTER ?? resolve("test/reporters/spec-and-json.js"),
-    reporterOptions: { output: "test-results.json" },
+    // Absolute: the JSON reporter writes relative to its process's
+    // cwd, and the extension host's is not the checkout's everywhere
+    // (the runner's artifact step looks here, the run of 2026-12-31
+    // wrote it somewhere else).
+    reporterOptions: { output: resolve("test-results.json") },
     grep: process.env.SYSML_TEST_GREP,
   },
 });
