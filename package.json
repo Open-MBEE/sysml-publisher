@@ -5,7 +5,7 @@
   "description": "The vendored browser assets' versions of record: the files in lib/sysml_publisher/assets are these packages' dist outputs, committed, so the tool and its sites run offline with no npm anywhere in the publish path (AGENTS.md §2). Dependabot bumps the versions here; the PR's checks fail until the files are re-vendored to match (scripts/update-assets does it; test/assets_test.rb pins the rule).",
   "license": "Apache-2.0",
   "dependencies": {
-    "mermaid": "12.3.0",
+    "mermaid": "13.0.0",
     "wunderbaum": "0.15.0"
   }
 }
