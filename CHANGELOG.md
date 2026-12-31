@@ -1,8 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 — 2026-12-31
 
 ### Changed
+- **The command's long options are double-dashed**, and the flags are
+  parsed by optparse instead of a hand-rolled parser: `--api ADDR`,
+  `--model DIR`, `--out DIR`, `--config FILE`, `--serve PORT`,
+  `--page QN`, `--log-format text|json`, `--dot CMD`, `--drawio CMD`,
+  `--macros FILE` (repeatable), `--version`; `-v` and `-h` stay short.
+  No Ruby grammar speaks single-dash multi-char names (optparse read
+  `-api` as the short `a` and its value became "pi"), so the shape
+  changed rather than fight the library. The usage text, the error
+  wording, the exit codes and CFG-3's precedence (a flag the user gave
+  wins over the config file) hold unchanged. Scripts and docs calling
+  the single-dash form need the new spelling.
 - The extension is named sysml-publisher: the identifier is
   `sysml-publisher.sysml-publisher` (was `sysml-publisher.sysml-preview`),
   the commands are `sysml-publisher.previewSite` and friends in the
@@ -16,6 +27,27 @@
   everything carries the new id in messages and diagnostics. An
   installed `sysml-publisher.sysml-preview` must be uninstalled
   before the renamed one is installed — same publisher, new name.
+- The publisher application carries its version: `--version` prints
+  `sysml-publish 0.9.1` and exits well (CLI-14). The version is one
+  with the extension's `package.json` — two holders, one test pinning
+  the pair, so a bump of either is caught at once.
+- The tests run on every pull request, on Linux and Windows (the
+  extension's suite on both, the stack's suites on Linux, the Windows
+  integration suite on its own job), the verdict reported on the PR
+  itself with the suites' table and the results artifacts. The
+  runners and the actions are on their node24 lines; the suites
+  render with the machine's own programs (no stubs) — graphviz and
+  draw.io installed and exercised on both platforms.
+- Dependabot checks the package ecosystems weekly: the workflows'
+  actions, the extension's npm and the tool's gems, each in one
+  grouped PR assigned to the maintainer. The vendored browser assets'
+  versions of record is a root `package.json` whose bump PR fails its
+  checks until the files are re-vendored (`make update-assets`);
+  mermaid is deliberately outside it — its updates are looked for in
+  OpenSysML's own pins, and the `external-updates` workflow compares
+  the service pin and the pinned build's renderer tool versions
+  (Graphviz, mermaid, plantuml) every Tuesday, riding its findings on
+  one issue.
 
 ### Fixed
 - The preview starts on Windows (the WASM engine boots). Node's
@@ -32,6 +64,16 @@
   writes the access time over the size (real timestamps garbled the
   size — "file too big for single read"), and Ruby's wasm build
   passes no open rights, which a real fs must not read as read-only.
+- A draw.io view renders again wherever the extension host carries
+  `ELECTRON_RUN_AS_NODE`: draw.io inherited it at the spawn, started
+  as plain Node, and died on its own electron imports; the renderer
+  bridge strips it from the child's environment.
+- The preview's file loads release their descriptors: a panel reload
+  that abandoned a load held the file open until the garbage
+  collector ran, and on Windows that open fd blocked replacing the
+  site's files. The served streams die with their responses.
+
+## Unreleased
 
 ## 0.9.0 — 2026-12-27
 
