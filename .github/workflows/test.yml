@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
 
@@ -114,7 +114,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
 
@@ -152,6 +152,7 @@ jobs:
       # the headless Chromium's list lacks, and the same maintained
       # 26.04 mapping names the packages.
       - name: Install Chromium
+        working-directory: editors/vscode
         run: |
           npx playwright install --with-deps chromium
           npx playwright install-deps firefox
@@ -255,7 +256,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
 
