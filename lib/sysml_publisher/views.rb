@@ -256,7 +256,7 @@ module SysmlPublisher
     class NoPrograms
       def layout_dot(_dot_text)
         raise Error, "dot is unavailable: this engine runs no programs; " \
-                     "render the dot views with the command line's -dot"
+                     "render the dot views with the command line's --dot"
       end
 
       def export_drawio(_xml)

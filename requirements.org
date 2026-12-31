@@ -89,7 +89,7 @@
 - CLI-6 :: Everything the tool reports shall go to stderr as structured log
   records (Ruby's logger, the CLI's own text and JSON formats): human-readable
   text by default, JSON with
-  =-log-format json=. =-v= shall add debug records giving the duration of
+  =--log-format json=. =-v= shall add debug records giving the duration of
   each stage (parse, query, page tree, each page, render, write), and the
   page tree record shall count the model's queries, element reads and
   cache hits (DS-4). The final record of a run shall carry those counts
@@ -104,22 +104,22 @@
 - CLI-7 :: Interrupting the tool (Ctrl-C, SIGTERM) shall stop it, write
   nothing, and exit with status 130.
 - CLI-8 :: The user may give the command a =dot= rendering is laid out
-  with (MC-21): =-dot= for Graphviz's =dot=; if omitted, =dot= shall be
+  with (MC-21): =--dot= for Graphviz's =dot=; if omitted, =dot= shall be
   found on =PATH=. It is needed only by the default =dot= renderer: the
   =mermaid=, =plantuml= and =d2= renderings, and a table view's rows,
   need no program. The user may as well give the command a =drawio=
-  rendering is drawn with (MC-21): =-drawio= for draw.io's export
+  rendering is drawn with (MC-21): =--drawio= for draw.io's export
   command; if omitted, =drawio= shall be found on =PATH=, and without
   it the =drawio= rendering is the source it is.
 - CLI-9 :: The user shall give the Service's address on the command line:
-  =-api ADDR=, spelled as the SysML client dials it (=localhost:50051=,
+  =--api ADDR=, spelled as the SysML client dials it (=localhost:50051=,
   =https://sysml.example.com=). The address =local= names no service: it
   says the tool shall start a =sysml-grpc= of its own for the run, use it,
-  and stop it after. When neither =-api= nor the configuration file (CFG-6)
+  and stop it after. When neither =--api= nor the configuration file (CFG-6)
   gives an address, the tool shall refuse with a usage error that says to
   start a =sysml-grpc= service and name it.
 - CLI-10 :: The user may name Ruby files of their own macros:
-  =-macros FILE=, which may be given several times, each file loading
+  =--macros FILE=, which may be given several times, each file loading
   after the one before. Each file shall be evaluated once per run, after
   the built-in macros are registered and before the views are set, with
   the rendering's macro registry (MC-4) as its context, so the files
@@ -127,7 +127,7 @@
   =require= further files of their own. Each file shall exist; a missing
   one shall be a usage error (exit 2). An error a file raises while it is
   evaluated shall fail the run (exit 1), naming the file and the error.
-- CLI-11 :: The user may preview the site live: =-serve PORT= shall
+- CLI-11 :: The user may preview the site live: =--serve PORT= shall
   publish once, serve the site folder on =PORT= with a local HTTP
   server, and republish whenever a model file changes (the same walk
   the model folder read reads, CLI-2). A republish that fails shall
@@ -148,14 +148,14 @@
   live preview (CLI-11) — needs no bundler knowledge. An environment
   that carries the gems another way (the Docker image's own bundle)
   shall be unaffected.
-- CLI-13 :: The user may generate a single page: =-page QN= shall name
+- CLI-13 :: The user may generate a single page: =--page QN= shall name
   an element by its qualified name (a positional name for an unnamed
   element accepted), and the run shall write only that page, the
   landing page, the site's assets and the manifest — the sidebar, the
   tree and the pages' links built as usual, so links to the pages not
   written stand, though they are broken. The run shall also write the
   site's full folder structure (PT-1) with no pages in it, so a full
-  site can be constructed by running =-page= over the qualified names
+  site can be constructed by running =--page= over the qualified names
   one after another into the same folder: a single-page run shall add
   to a marked folder, not clear it. A name no element of the model has
   shall be a usage error (nothing written). An element with a page but
@@ -164,7 +164,7 @@
   well (ER-4). The =site published= record shall carry the page's
   qualified name, and the sidebar shall show the elements' names, the
   knob locked to them (SB-12).
-- CLI-14 :: The command shall print its version when given =-version=
+- CLI-14 :: The command shall print its version when given =--version=
   and exit well, without touching the model or the site. The version
   shall be one with the extension's =package.json= — the two are the
   product's one version, held in two places and pinned together by a
@@ -173,7 +173,7 @@
 * Configuration
 - CFG-1 :: The tool shall read an optional configuration file in TOML
   format: =sysml-publish.toml= in the working directory, or the file
-  =-config= names, which shall exist. When the default file does not exist,
+  =--config= names, which shall exist. When the default file does not exist,
   the tool shall run without it.
 - CFG-2 :: The configuration file shall name, in a =source= section, the
   model folder (=dir=, CLI-2) and the Service's address (=api=, CLI-9),
@@ -198,7 +198,7 @@
   =$OPENSYSML_GRPC_TOKEN=.
 - CFG-7 :: =macros.file= shall name one or more Ruby files of the user's
   own macros (CLI-10), written as a quoted string or as an array of
-  quoted strings, loaded in the order written, as the =-macros= flags
+  quoted strings, loaded in the order written, as the =--macros= flags
   name theirs. Every other key shall be a single quoted string. A flag
   the user gave wins over it (CFG-3).
 
@@ -481,7 +481,7 @@
   directory the =macrosDir= setting names (default =macros=), every
   =.rb= file in it recursively, in sorted order, each evaluated with
   the macros' registry as its context (CLI-10, MC-35) — the same
-  machinery the command line's =-macros= runs. A file that raises
+  machinery the command line's =--macros= runs. A file that raises
   while evaluated shall fail the publish, named by the file; a macro
   that fails mid-render shall become a placeholder and a warning
   (MC-19), as the built-ins' failures are. The plugins shall be
@@ -535,7 +535,7 @@
   diagram and the table, =drawio= for its export) shall render through
   the extension host (EX-10), which runs programs where the engine
   cannot. Until the host's programs render one, =dot= fails its macro
-  with the way out (the command line's =-dot=) and a =drawio= rendering
+  with the way out (the command line's =--dot=) and a =drawio= rendering
   is the source it is (MC-21's fallback) — the placeholder and the
   warning of any failing macro (MC-19).
 - EX-10 :: The renderers that need a program shall render through the
@@ -545,7 +545,7 @@
   where the engine cannot; the engine's views renderer posts the
   rendering's source and reads the SVG back, the command line's
   program renders run by the host. The programs are the settings'
-  (the command line's =-dot= and =-drawio=; =dot= and =drawio= from
+  (the command line's =--dot= and =--drawio=; =dot= and =drawio= from
   =PATH= when omitted). A =dot= that cannot run or fails fails its
   macro with the bridge's reason (MC-19); a =drawio= that cannot run
   or fails leaves the rendering the source it is (MC-21). The bridge's
@@ -563,7 +563,7 @@
   first build the whole site's. The success record is =page rendered=
   carrying =page=, the element's qualified name. The static
   merge-write machinery and the names-only sidebar it carried (SB-12)
-  stay the command line's =-page= (CLI-13).
+  stay the command line's =--page= (CLI-13).
 
 * Dynamic preview
 - DP-1 :: A preview start shall build only the index: the model parsed,

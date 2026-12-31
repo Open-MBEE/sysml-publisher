@@ -8,7 +8,7 @@ require "socket"
 require "timeout"
 
 module SysmlPublisher
-  # Service starts a local SysML v2 service for a run: the CLI's -api local
+  # Service starts a local SysML v2 service for a run: the CLI's --api local
   # (CLI-9) and the tests' service helper both come here. It finds a
   # sysml-grpc on PATH, or builds one from the OpenSysML checkout
   # ($OPENSYSML_DIR, default ../sysmlv2/OpenSysML beside this project), runs

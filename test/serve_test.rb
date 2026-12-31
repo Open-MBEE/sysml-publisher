@@ -14,7 +14,7 @@ require "timeout"
 module SysmlPublisher
   class ServeTest < Minitest::Test
     def test_serves_the_published_site
-      # CLI-11: -serve publishes once and serves what was written.
+      # CLI-11: --serve publishes once and serves what was written.
       Dir.mktmpdir do |dir|
         model, out = prepare(dir, "First body.")
         port = free_port
@@ -102,8 +102,8 @@ module SysmlPublisher
         log = File.join(dir, "serve.log")
         err = File.open(log, "w")
         pid = IO.popen(
-          [RbConfig.ruby, "-Ilib", "bin/sysml-publish", "-api", Servicetest.api,
-           "-model", model, "-out", out, "-serve", port.to_s],
+          [RbConfig.ruby, "-Ilib", "bin/sysml-publish", "--api", Servicetest.api,
+           "--model", model, "--out", out, "--serve", port.to_s],
           err: err, chdir: File.expand_path("..", __dir__)
         ).pid
         err.close

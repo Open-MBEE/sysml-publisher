@@ -13,18 +13,21 @@ module SysmlPublisher
     end
 
     def test_unknown_flag_is_a_usage_error
-      code, log = cli_log(["-bogus"])
-      assert_equal CLI::ExitUsage, code
-      assert_match(/unknown flag/, log)
+      # both the short and the long form of an unknown flag
+      ["-bogus", "--bogus"].each do |bad|
+        code, log = cli_log([bad])
+        assert_equal CLI::ExitUsage, code
+        assert_match(/unknown flag/, log)
+      end
     end
 
     def test_unexpected_argument_is_a_usage_error
-      code, _log = cli_log(["-api", "x", "extra"])
+      code, _log = cli_log(["--api", "x", "extra"])
       assert_equal CLI::ExitUsage, code
     end
 
     def test_missing_flag_value_is_a_usage_error
-      code, _log = cli_log(["-api"])
+      code, _log = cli_log(["--api"])
       assert_equal CLI::ExitUsage, code
     end
 
@@ -33,15 +36,15 @@ module SysmlPublisher
       # subprocess so the exit does not end the suite.
       root = File.expand_path("..", __dir__)
       out = IO.popen([RbConfig.ruby, "-Ilib", "bin/sysml-publish", "-h"], err: %i[child out], chdir: root) { |io| io.read }
-      assert_match(/Usage: sysml-publish -api ADDR/, out)
+      assert_match(/Usage: sysml-publish --api ADDR/, out)
     end
 
     def test_version_prints_the_version_and_exits_ok
-      # -version writes the tool's version to stdout and exits 0; the
+      # --version writes the tool's version to stdout and exits 0; the
       # version is one with the extension's package.json — two holders,
       # one test pinning the pair, so a bump of either is caught here.
       root = File.expand_path("..", __dir__)
-      out = IO.popen([RbConfig.ruby, "-Ilib", "bin/sysml-publish", "-version"], err: %i[child out], chdir: root) { |io| io.read }
+      out = IO.popen([RbConfig.ruby, "-Ilib", "bin/sysml-publish", "--version"], err: %i[child out], chdir: root) { |io| io.read }
       extension = JSON.parse(File.read(File.join(root, "editors", "vscode", "package.json")))["version"]
       assert_equal "sysml-publish #{extension}\n", out
     end
@@ -55,7 +58,7 @@ module SysmlPublisher
       Dir.mktmpdir do |elsewhere|
         IO.popen([File.join(root, "bin/sysml-publish"), "-h"], err: %i[child out], chdir: elsewhere) do |io|
           out = io.read
-          assert_match(/Usage: sysml-publish -api ADDR/, out)
+          assert_match(/Usage: sysml-publish --api ADDR/, out)
         end
         assert_equal 0, $?.exitstatus
       end
@@ -66,7 +69,7 @@ module SysmlPublisher
         cfg = File.join(dir, "sysml-publish.toml")
         File.write(cfg, "[source]\napi = \"from-file\"\n")
         cli = CLI.new
-        opts, given = cli.send(:parse, ["-api", "from-flag"])
+        opts, given = cli.send(:parse, ["--api", "from-flag"])
         settings = cli.send(:precedence, opts, given, Config.load(cfg, must_exist: true))
         assert_equal "from-flag", settings[:api]
 
@@ -76,23 +79,23 @@ module SysmlPublisher
       end
     end
 
-    # The flags' written form carries hyphens (-log-format); their keys
+    # The flags' written form carries hyphens (--log-format); their keys
     # carry underscores. A hyphenated flag must parse like its key's
-    # spelling — the extension spawns the run with -log-format json
+    # spelling — the extension spawns the run with --log-format json
     # (CLI-6).
     def test_hyphenated_flags_parse
       cli = CLI.new
-      opts, given = cli.send(:parse, ["-api", "local", "-log-format", "json"])
+      opts, given = cli.send(:parse, ["--api", "local", "--log-format", "json"])
       assert_equal "local", opts[:api]
       assert_equal "json", opts[:log_format]
       assert given[:log_format]
       # the = form, and another hyphenated name
-      opts, = cli.send(:parse, ["-log-format=text", "-serve", "8080"])
+      opts, = cli.send(:parse, ["--log-format=text", "--serve", "8080"])
       assert_equal "text", opts[:log_format]
       assert_equal 8080, opts[:serve]
     end
 
-    # CLI-6: -log-format json makes every record JSON — the form a host
+    # CLI-6: --log-format json makes every record JSON — the form a host
     # parses (the extension's diagnostics). The formatter itself is
     # pinned in test_log_records; this is the flag, end to end.
     def test_log_format_json
@@ -100,7 +103,7 @@ module SysmlPublisher
       skip("the fixture undocumented is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-log-format", "json"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--log-format", "json"])
         assert_equal CLI::ExitOK, code
         records = log.lines.filter_map { |l| JSON.parse(l) rescue nil }
         assert records.any?, "every line of a JSON run is a record"
@@ -129,9 +132,9 @@ module SysmlPublisher
       settings = cli.send(:precedence, opts, given, cfg)
       assert_equal ["./configured.rb", "./other.rb"], settings[:macros]
 
-      # -macros may be given several times (CLI-10), in order, and the
+      # --macros may be given several times (CLI-10), in order, and the
       # flags replace the file's entry
-      opts2, given2 = cli.send(:parse, ["-macros", "./a.rb", "-macros", "./b.rb"])
+      opts2, given2 = cli.send(:parse, ["--macros", "./a.rb", "--macros", "./b.rb"])
       settings = cli.send(:precedence, opts2, given2, cfg)
       assert_equal ["./a.rb", "./b.rb"], settings[:macros]
 
@@ -145,16 +148,16 @@ module SysmlPublisher
       # number, or out of range (0 lets the kernel choose — the flag does
       # not), is a usage error.
       ["http", "", "80.5"].each do |bad|
-        code, log = cli_log(["-api", "x", "-serve", bad])
+        code, log = cli_log(["--api", "x", "--serve", bad])
         assert_equal CLI::ExitUsage, code
-        assert_match(/-serve needs a port between 1 and 65535/, log)
+        assert_match(/--serve needs a port between 1 and 65535/, log)
       end
       ["0", "65536", "-1"].each do |bad|
-        code, _log = cli_log(["-api", "x", "-serve", bad])
+        code, _log = cli_log(["--api", "x", "--serve", bad])
         assert_equal CLI::ExitUsage, code
       end
       # a well-formed one parses as the port, given or not
-      opts, given = CLI.new.send(:parse, ["-serve", "8080"])
+      opts, given = CLI.new.send(:parse, ["--serve", "8080"])
       assert_equal 8080, opts[:serve]
       assert given[:serve]
       opts, given = CLI.new.send(:parse, [])
@@ -195,16 +198,16 @@ module SysmlPublisher
       Dir.mktmpdir do |dir|
         cfg = File.join(dir, "sysml-publish.toml")
         File.write(cfg, "[source]\napi = \"a\"\n[site]\nunknown = \"x\"\n")
-        code, log = cli_log(["-api", "x", "-config", cfg])
+        code, log = cli_log(["--api", "x", "--config", cfg])
         assert_equal CLI::ExitUsage, code
         assert_match(/unknown key "site\.unknown"/, log)
 
         File.write(cfg, "[source]\napi = \"a\"\n[site]\nbaseURL = \"/not/absolute\"\n")
-        code, log = cli_log(["-config", cfg])
+        code, log = cli_log(["--config", cfg])
         assert_equal CLI::ExitUsage, code
         assert_match(/site\.baseURL .* is not an absolute URL/, log)
 
-        code, log = cli_log(["-config", File.join(dir, "missing.toml")])
+        code, log = cli_log(["--config", File.join(dir, "missing.toml")])
         assert_equal CLI::ExitUsage, code
         assert_match(/no such file/, log)
       end
@@ -231,7 +234,7 @@ module SysmlPublisher
       Dir.mktmpdir do |dir|
         out = File.join(dir, "site")
         $cli_load_mode = :raise
-        code, log = cli_log(["-api", "localhost:1", "-model", "whatever", "-out", out])
+        code, log = cli_log(["--api", "localhost:1", "--model", "whatever", "--out", out])
         assert_equal CLI::ExitInterrupted, code
         assert_match(/interrupted; nothing written/, log)
         refute File.exist?(out), "the site folder was created after an interrupted run"
@@ -252,7 +255,7 @@ module SysmlPublisher
           sleep 0.2
           Process.kill("TERM", Process.pid)
         end
-        code, log = cli_log(["-api", "localhost:1", "-model", "whatever", "-out", out])
+        code, log = cli_log(["--api", "localhost:1", "--model", "whatever", "--out", out])
         thread.join
         assert_equal CLI::ExitInterrupted, code
         assert_match(/interrupted; nothing written/, log)
@@ -267,7 +270,7 @@ module SysmlPublisher
     def test_no_model_files_is_a_failure
       Dir.mktmpdir do |dir|
         out = File.join(dir, "site")
-        code, log = cli_log(["-api", "localhost:1", "-model", dir, "-out", out])
+        code, log = cli_log(["--api", "localhost:1", "--model", dir, "--out", out])
         assert_equal CLI::ExitFailure, code
         assert_match(/no model files/, log)
         refute File.exist?(out)
@@ -280,7 +283,7 @@ module SysmlPublisher
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, "m.sysml"), "package P {\n}\n")
         out = File.join(dir, "site")
-        code, log = cli_log(["-api", "localhost:1", "-model", dir, "-out", out])
+        code, log = cli_log(["--api", "localhost:1", "--model", dir, "--out", out])
         assert_equal CLI::ExitFailure, code
         assert_match(/localhost:1/, log)
         refute File.exist?(out)
@@ -295,7 +298,7 @@ module SysmlPublisher
       skip("the fixture undocumented is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code
         assert_match(/no element has an AsciiDoc representation; writing the landing page only/, log)
         refute_match(/msg="page written"/, log)
@@ -317,12 +320,12 @@ module SysmlPublisher
       skip("the fixture undocumented is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-v"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "-v"])
         assert_equal CLI::ExitOK, code
         assert_match(/level=DEBUG msg="model loaded".*duration=/, log)
         assert_match(/level=DEBUG msg="pages rendered"/, log)
 
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code
         refute_match(/level=DEBUG/, log)
       end
@@ -337,7 +340,7 @@ module SysmlPublisher
       skip("the fixture asciidoc-messages is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code
         file = File.join(dir, "messages.sysml")
         assert_match(
@@ -358,7 +361,7 @@ module SysmlPublisher
       skip("the fixture asciidoc-messages is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code
         # no location: the message is a plain String, without a
         # source_location, so the record names only the page's element
@@ -379,7 +382,7 @@ module SysmlPublisher
       skip("the fixture asciidoc-messages is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code
         rec = log.lines.grep(/msg="site published"/).join
         assert_match(%r{pages=\d+ landing=}, rec)
@@ -395,7 +398,7 @@ module SysmlPublisher
       skip("the fixture asciidoc-messages is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-v"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "-v"])
         assert_equal CLI::ExitOK, code
         assert_match(/level=DEBUG msg="service ready" address=\S+ version=\S+ capabilities=/, log)
         rec = log.lines.grep(/service ready/).join
@@ -405,7 +408,7 @@ module SysmlPublisher
       end
     end
 
-    # CLI-8: -dot names the program that lays a dot view out; a program
+    # CLI-8: --dot names the program that lays a dot view out; a program
     # that cannot be run fails the macro, not the run (MC-21, MC-19), and
     # the site is still written.
     def test_dot_flag_wires_the_view_renderer
@@ -413,24 +416,24 @@ module SysmlPublisher
       skip("the fixture views is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-dot", "/nonexistent/dot"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--dot", "/nonexistent/dot"])
         assert_equal CLI::ExitOK, code
         assert_match(/cannot run dot/, log)
         assert File.file?(File.join(out, "index.html"))
       end
     end
 
-    # CLI-13: -page generates only the page of the qualified name, plus
+    # CLI-13: --page generates only the page of the qualified name, plus
     # the landing page, the assets and the manifest; the site's full
     # folder structure is written with no pages in it, so a full site can
-    # be constructed by -page runs one after another. The sidebar shows
+    # be constructed by --page runs one after another. The sidebar shows
     # the elements' names, the knob locked to them (SB-12).
     def test_the_single_page_run
       dir = File.join(FIXTURES, "smoke")
       skip("the fixture smoke is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::aaaa"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--page", "Model::aaaa"])
         assert_equal CLI::ExitOK, code
         assert_match(/msg="site published" pages=1 .*element="Model::aaaa"/, log)
         files = Dir.glob(File.join(out, "**", "*"), File::FNM_DOTMATCH)
@@ -457,16 +460,16 @@ module SysmlPublisher
       end
     end
 
-    # CLI-13: a second -page run into the same folder adds its page and
+    # CLI-13: a second --page run into the same folder adds its page and
     # keeps the first's — the full site from single-page runs.
     def test_the_single_page_runs_add_up
       dir = File.join(FIXTURES, "smoke")
       skip("the fixture smoke is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::aaaa"])
+        code, = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--page", "Model::aaaa"])
         assert_equal CLI::ExitOK, code
-        code, = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model::bbb"])
+        code, = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--page", "Model::bbb"])
         assert_equal CLI::ExitOK, code
         assert File.file?(File.join(out, "Model/aaaa/index.html")), "the first run's page is gone"
         assert File.file?(File.join(out, "Model/bbb/index.html"))      end
@@ -479,9 +482,9 @@ module SysmlPublisher
       skip("the fixture smoke is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Nope::X"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--page", "Nope::X"])
         assert_equal CLI::ExitUsage, code
-        assert_match(/-page Nope::X: no element of the model has this qualified name/, log)
+        assert_match(/--page Nope::X: no element of the model has this qualified name/, log)
         refute(Dir.exist?(out), "something was written")
       end
     end
@@ -494,7 +497,7 @@ module SysmlPublisher
       skip("the fixture smoke is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out, "-page", "Model"])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out, "--page", "Model"])
         assert_equal CLI::ExitOK, code
         assert_match(/msg="no page generated" element="Model" reason="the element has no AsciiDoc representation to show"/, log)
         refute(Dir.exist?(out), "something was written")

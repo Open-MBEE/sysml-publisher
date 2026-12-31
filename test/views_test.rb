@@ -170,7 +170,7 @@ module SysmlPublisher
           v.render("V::sys::interfaces")
         end
         assert_equal "dot is unavailable: this engine runs no programs; " \
-                     "render the dot views with the command line's -dot",
+                     "render the dot views with the command line's --dot",
                      err.message
 
         r = v.render_with("V::sys::interfaces", "drawio")

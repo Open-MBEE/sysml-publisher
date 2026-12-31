@@ -45,7 +45,7 @@ module SysmlPublisher
     end
 
     def publish(argv = [])
-      quiet_cli(["-api", Servicetest.api, "-model", @dir, "-out", @out] + argv)
+      quiet_cli(["--api", Servicetest.api, "--model", @dir, "--out", @out] + argv)
     end
 
     def assert_contains(s, file, *frags, absent: [])
@@ -164,7 +164,7 @@ module SysmlPublisher
 
     # PT-7, CLI-6: the manifest's write is a debug record with its path.
     def test_the_manifest_write_is_logged
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out, "-v"])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out, "-v"])
       assert_equal CLI::ExitOK, code
       assert_includes log, %(msg="manifest written" path="#{File.join(@out, "site.json")}")
     end
@@ -195,7 +195,7 @@ module SysmlPublisher
     def test_writing_refuses_an_unmarked_folder
       FileUtils.mkdir_p(@out)
       File.write(File.join(@out, "keep.txt"), "user content")
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out])
       assert_equal CLI::ExitFailure, code
       assert_match(/refusing to replace a folder/, log)
       assert File.file?(File.join(@out, "keep.txt"))
@@ -213,7 +213,7 @@ module SysmlPublisher
     # as it was.
     def test_writing_onto_a_file_is_refused
       File.write(@out, "not a folder")
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out])
       assert_equal CLI::ExitFailure, code
       assert_match(/refusing to replace .*not a folder/, log)
       assert_equal "not a folder", File.read(@out)
@@ -266,7 +266,7 @@ module SysmlPublisher
 
     def test_a_model_with_errors_writes_nothing
       File.write(File.join(@dir, "bad.sysml"), "package B { part = }")
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out])
       assert_equal CLI::ExitFailure, code
       # each error is its own record, as file:line:col message (ER-2);
       # the diagnostics name the file as it was given
@@ -286,7 +286,7 @@ module SysmlPublisher
       skip("the fixture macroerror is not there") unless Dir.exist?(dir)
       Dir.mktmpdir do |tmp|
         out = File.join(tmp, "site")
-        code, log = cli_log(["-api", Servicetest.api, "-model", dir, "-out", out])
+        code, log = cli_log(["--api", Servicetest.api, "--model", dir, "--out", out])
         assert_equal CLI::ExitOK, code, log
         file = File.join(dir, "macroerror.sysml")
         # The location, page and macro are ours; the message is the

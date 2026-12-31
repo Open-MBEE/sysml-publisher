@@ -50,7 +50,7 @@ follows the model on save (see [editors/vscode/](editors/vscode/)).
 
 The [Dockerfile](Dockerfile) builds an image that carries both binaries the
 run needs: the tool's Ruby launcher with its gems, and a sysml-grpc on
-`PATH`, so the entrypoint's default `-api local` starts a service of its
+`PATH`, so the entrypoint's default `--api local` starts a service of its
 own for the run and stops it after. Graphviz's `dot` is on `PATH` for
 `sysml-view` diagrams.
 
@@ -61,11 +61,11 @@ docker run --rm -v "$PWD/model:/model:ro" -v "$PWD/site:/site" sysml-publisher
 
 The run mounts the model at `/model` (read-only) and writes the site to
 `/site`; extra flags can be appended and override the defaults — with
-`-serve`, the same image previews a mounted model in a mounted site folder:
+`--serve`, the same image previews a mounted model in a mounted site folder:
 
 ```sh
 docker run --rm -p 8080:8080 -v "$PWD/model:/model:ro" -v "$PWD/site:/site" \
-  sysml-publisher -api local -model /model -out /site -serve 8080
+  sysml-publisher --api local --model /model --out /site --serve 8080
 ```
 
 ## Model examples and output
@@ -120,7 +120,7 @@ tables, admonitions, source blocks — with `sysml-*` macros in it that are
 replaced by data from the model. Run the tool over it:
 
 ```sh
-bin/sysml-publish -api local -model demo -out site
+bin/sysml-publish --api local --model demo --out site
 ```
 
 and you get one page per documented element plus the empty package
@@ -215,7 +215,7 @@ shows HTML files as source, not as pages. After changing the model or the
 tool, regenerate them with:
 
 ```sh
-bin/sysml-publish -api local -model model -out docs/example   # in a clone
+bin/sysml-publish --api local --model model --out docs/example   # in a clone
 ```
 
 ## Available macros
@@ -268,7 +268,7 @@ carries on.
 
 ### Custom project-specific
 
-The `-macros FILE` flag (or `macros.file` in the configuration file, a
+The `--macros FILE` flag (or `macros.file` in the configuration file, a
 string or an array of them) names Ruby files that are evaluated once per
 run with the macros' registry as their context, so they register macros
 with `inline` and `block` and they render on the site's pages like the
@@ -314,10 +314,10 @@ Put a model in `./model` — every `*.sysml` and `*.kerml` file in it, searched
 recursively, is read as one model — and run:
 
 ```sh
-bin/sysml-publish -api local
+bin/sysml-publish --api local
 ```
 
-`-api local` brings up the sysml-grpc service of the run itself — found on
+`--api local` brings up the sysml-grpc service of the run itself — found on
 your `PATH`, or built from the OpenSysML repository — and stops it after.
 Or start a service yourself, from the OpenSysML repository, and name it:
 
@@ -325,7 +325,7 @@ Or start a service yourself, from the OpenSysML repository, and name it:
 git clone https://github.com/Open-MBEE/OpenSysML && cd OpenSysML
 go run ./cmd/sysml-grpc        # serves localhost:50051 until you stop it
 
-sysml-publish -api localhost:50051    # reads ./model, writes ./site
+sysml-publish --api localhost:50051    # reads ./model, writes ./site
 ```
 
 The tool reports progress and warnings as log records on stderr; a first
@@ -335,7 +335,7 @@ with a page.
 While you write the model, keep the site live:
 
 ```sh
-bin/sysml-publish -api local -serve 8080    # then http://localhost:8080/
+bin/sysml-publish --api local --serve 8080    # then http://localhost:8080/
 ```
 
 It publishes once, serves the site folder, and republishes whenever a model
@@ -363,7 +363,7 @@ image.
   (its export command is what runs). On a display-less server the export
   needs a virtual display: wrap it, as in a two-line script
   `#!/bin/sh\nexec xvfb-run -a drawio "$@"`, and name the script with
-  `-drawio CMD` (the extension's `drawioPath`).
+  `--drawio CMD` (the extension's `drawioPath`).
 - **`mermaid`, `plantuml`, `d2`** — nothing to install: mermaid is drawn
   in the browser by the site's own `mermaid.js`, plantuml and d2 are
   shown as their source.

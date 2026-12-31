@@ -27,17 +27,17 @@ that pull data from the model (names, docs, members, metadata tables,
 evaluated attribute values).
 
 ```
-bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-version]
-# -api is required: the address of a sysml-grpc service (CLI-9); defaults:
-# ./model, ./site, dot and drawio from PATH; config file sysml-publish.toml (CFG-1..CFG-7); -version prints the version (CLI-14)
+bin/sysml-publish --api ADDR [--config FILE] [--model DIR] [--out DIR] [--serve PORT] [--page QN] [-v] [--log-format text|json] [--dot CMD] [--drawio CMD] [--version]
+# --api is required: the address of a sysml-grpc service (CLI-9); defaults:
+# ./model, ./site, dot and drawio from PATH; config file sysml-publish.toml (CFG-1..CFG-7); --version prints the version (CLI-14)
 ```
 
 ## 2. Building, running, testing
 
 ```sh
 bundle install              # the gems, into vendor/bundle
-bin/sysml-publish -api localhost:50051   # ./model -> ./site, parsed by the service
-bin/sysml-publish -api local             # or: the tool starts and stops its own
+bin/sysml-publish --api localhost:50051   # ./model -> ./site, parsed by the service
+bin/sysml-publish --api local             # or: the tool starts and stops its own
 make test                   # every suite: unit, ruby, parity, probes, integration
 bundle exec rake test       # spawns a sysml-grpc, runs the fixtures through it
 ```
@@ -49,14 +49,14 @@ the `ruby/` assets first; `test-integration` sets `SYSML_TEST_WEBVIEW=1`
 (the client-renderer test) and clears the test workspace's settings and
 the stale records first.
 
-- **A sysml-grpc service is needed to run and to test.** `-api local`
+- **A sysml-grpc service is needed to run and to test.** `--api local`
   starts one of the run's own — from `PATH` or built from the OpenSysML
   checkout (`../sysmlv2/OpenSysML`) — and stops it after; `service.rb` is
   that logic, shared with the tests. Or start one yourself
   (`go run ./cmd/sysml-grpc` in the OpenSysML checkout serves gRPC,
   gRPC-Web and Connect on `localhost:50051`, or
   `sysml-grpc -port 0 -report-address -health-port 0 -host 127.0.0.1`
-  to let the kernel choose a port and print it) and name it with `-api`.
+  to let the kernel choose a port and print it) and name it with `--api`.
   The tests get theirs
   from `test/servicetest.rb` and skip when it cannot be obtained. A service
   that cannot be reached, started, or lacks a capability the tool needs, is
@@ -69,7 +69,7 @@ the stale records first.
   must agree, and a newer protobuf has broken grpc before.
 - **Offline**: once `vendor/bundle` is filled, everything but the tests
   runs offline. The tests additionally need a sysml-grpc to dial.
-- `site/` (the default `-out`), `*.api.json` dumps and `*~` backups are
+- `site/` (the default `--out`), `*.api.json` dumps and `*~` backups are
   build output or scratch, ignored by `.gitignore`.
 
 ## 3. Layout
@@ -114,7 +114,7 @@ lib/sysml_publisher/
   serve.rb                  the live preview: publish once, serve the site folder on a
                             port (WEBrick), republish when the model changes (CLI-11)
   views.rb                  render views for sysml-view through the Service
-  service.rb                starts a local sysml-grpc (the CLI's -api local; the tests)
+  service.rb                starts a local sysml-grpc (the CLI's --api local; the tests)
   macros.rb                 requires every macro; the sysml-* macro names as constants
   macros/                   one file per macro; names.rb (element lookup), kinds.rb,
                             metadata.rb (metadata index), req_index.rb (requirement
@@ -654,7 +654,7 @@ The macros, one file each in `macros/`:
 | `sysml-fig::[<element>][]` | block | a figure of the target as Mermaid (MC-25), drawn in the browser by the site's mermaid.js; an interface's ends' common ancestor as the frame, or a part with its ports, owned and inherited (KerML Type::member, `all_members`), and the connections they are on; links in labels' HTML; no target: the context element |
 | `sysml-metadata-table::<def>[]` | block | table per MetadataUsage, own then inherited nearest first; bound value, else def value, else "(no value)" |
 | `sysml-value-table::[<element>][filter=<expression>]` | block | table of the element's attributes, own first then inherited nearest-first; values evaluated with the element as subject, shown as `sysml-value` shows one; names link to their pages; no rows → line dropped |
-| `sysml-view::[<view>][renderer=<renderer>]` | block | the host renders the view by qualified name; `renderer` (`dot` default, `mermaid`, `plantuml`, `d2`, `drawio`, MC-21): `dot` → image block, `drawio` → image block drawn by draw.io's export (`-drawio`), its source listing when the machine has none, `mermaid` → a `<pre class="mermaid">` pass, `plantuml` and `d2` → source listing; a table view → table, `dot` only; no target: the context element, must be a view |
+| `sysml-view::[<view>][renderer=<renderer>]` | block | the host renders the view by qualified name; `renderer` (`dot` default, `mermaid`, `plantuml`, `d2`, `drawio`, MC-21): `dot` → image block, `drawio` → image block drawn by draw.io's export (`--drawio`), its source listing when the machine has none, `mermaid` → a `<pre class="mermaid">` pass, `plantuml` and `d2` → source listing; a table view → table, `dot` only; no target: the context element, must be a view |
 | `sysml-value:<feature>[]` | inline | target must be a feature reference, not an expression, or a metadata attribute reference; evaluated with the context element as subject; units formatted; composite → `[composite]` + warning |
 | `sysml-derived-from::[<element>][]` | block | ulist of the requirements the target derives from (derivation connections' source ends), linked; empty → line dropped; a non-requirement target fails (MC-28); `rep` (first positional, MC-33) |
 | `sysml-derives::[<element>][]` | block | ulist of the requirements derived from the target; empty → line dropped; a non-requirement target fails (MC-29); `rep` |
@@ -676,7 +676,7 @@ re-raises.
 fixtures into temp folders.
 
 - **Config file (CFG-1..CFG-7, `config.rb`)**: an optional TOML file,
-  `sysml-publish.toml` in the working directory or the `-config` path
+  `sysml-publish.toml` in the working directory or the `--config` path
   (which must exist). Keys are strict: `[source] dir` (the model folder,
   CLI-2) and `[source] api` (the Service's address, CLI-9), and
   `[site] dir` (the site folder, CLI-3), `title` (CFG-4) and `baseURL`
@@ -687,13 +687,13 @@ fixtures into temp folders.
   is still set, and still an error. A flag the user gave wins over the
   file, the file over the flag defaults. A config problem is a usage
   error (exit 2), logged once, before anything loads.
-- **Service address (CLI-9)**: `-api ADDR`, config `[source] api`; the
+- **Service address (CLI-9)**: `--api ADDR`, config `[source] api`; the
   flag wins over the file (CFG-3). Neither given → usage error (exit 2)
   that says to start a `sysml-grpc` and name it. The address `local`
   names no service: the run starts one of its own (`Service.start`, from
   `PATH` or built from the checkout), uses it and stops it after;
   starting one that cannot be started is a failure (ER-1) saying why.
-- **The user's macros (CLI-10, MC-35)**: `-macros FILE`, repeatable (the
+- **The user's macros (CLI-10, MC-35)**: `--macros FILE`, repeatable (the
   config file's list when no flag was given). Each file must exist
   (usage error, exit 2, when one does not) and is evaluated once per
   run, with the macros' registry as its context (`Macros.load_file`), so
@@ -702,21 +702,21 @@ fixtures into temp folders.
   evaluated fails the run (exit 1), naming the file.
 - **Logging (CLI-6)**: every message is a structured record on stderr
   (`log.rb`): text without timestamps by default, JSON with
-  `-log-format json`; `-v` enables debug records with a `duration` for
+  `--log-format json`; `-v` enables debug records with a `duration` for
   each stage and each page. The record shape, field vocabulary and its
   known gaps are §10's observability review. Model errors are logged one
   record each
   (`msg="model error" diagnostic=...`). Every error is logged exactly
   once, in `run`; the packages raise, never log.
 - **Views (MC-21, CLI-8)**: `publish` gives `Site.render` a
-  `Views::InProcess` with the loaded model and the `-dot` and `-drawio`
+  `Views::InProcess` with the loaded model and the `--dot` and `--drawio`
   commands. A view is rendered in process in the renderer named; a missing
   program is no usage error, and only a `dot` view's `sysml-view` macro
   fails without `dot` (a table and the other renderers need no program). A
   `drawio` view is an image where draw.io's export runs (`-x -f svg` over
   temp files, like the dot path's `dot -Tsvg`), its source listing where
   the machine has none.
-- **Live preview (CLI-11)**: `-serve PORT` publishes once through the
+- **Live preview (CLI-11)**: `--serve PORT` publishes once through the
   same pipeline, serves the site folder on PORT with WEBrick, and
   republishes whenever the watcher sees a model file change — the walk
   ModelFolder reads (CLI-2), snapshot by mtime and size, polled every
@@ -729,7 +729,7 @@ fixtures into temp folders.
   normal stop (exit 0, the site published), not an interrupted run
   (CLI-7's 130); a Ctrl-C that lands during a publish still raises
   Interrupt. WEBrick is a Gemfile gem, not in Ruby 3.4's bundled set.
-- **One page (CLI-13)**: `-page QN` generates only the page of the
+- **One page (CLI-13)**: `--page QN` generates only the page of the
   element the qualified name names, resolved against the tree in
   `publish`: unknown → usage error; an element with a page but no adoc
   rep (an empty ancestor, PG-6) → warn, write nothing, exit 0 (ER-4's
@@ -737,7 +737,7 @@ fixtures into temp folders.
   only its representations and assigns only its title (no sibling group
   — PG-9's dedup does not stand); `layout` writes the landing, the one
   page and the site's folder skeleton (`S#dirs`), and `S#write(merge:)`
-  adds to a marked folder instead of clearing it, so `-page` runs one
+  adds to a marked folder instead of clearing it, so `--page` runs one
   after another build a full site. The links to the pages not written
   stand (broken); the sidebar shows the elements' names, the knob locked
   to them (SB-12) — the nav carries `data-names-only`, the template
@@ -800,7 +800,7 @@ What is worth knowing to change it:
   dot and drawio are posts to the renderer bridge
   (`src/rendererBridge.ts`), the host's loopback HTTP server that
   runs their programs, the programs the `dotPath` and `drawioPath`
-  settings name (EX-10, the CLI's `-dot`/`-drawio`). `ruby/bridge.rb`
+  settings name (EX-10, the CLI's `--dot`/`--drawio`). `ruby/bridge.rb`
   is the client, riding the same fetch transport the ConnectClient
   dials the service through; a dot that cannot run or fails fails its
   macro, a drawio that cannot run or fails is its source (MC-21).
@@ -1015,7 +1015,7 @@ What is worth knowing to change it:
 1. Add a requirement (`MC-n`) to `requirements.org`.
 2. Add a fixture model in `testdata/<case>/` whose `//` notes state the
    expected output (see `testdata/metadata/` and `testdata/values/`).
-   Check it parses: `bin/sysml-publish -model testdata/<case> -out /tmp/x`.
+   Check it parses: `bin/sysml-publish --model testdata/<case> --out /tmp/x`.
 3. Create `macros/<name>.rb` with a constant for the name (e.g.
    `Value = "sysml-value"`) and `Macros.register_<name>(reg)` taking the
    shared `Registry`; call it from `Registry#register`'s group activate.
@@ -1062,9 +1062,9 @@ What the suite is:
   from the OpenSysML checkout (`$OPENSYSML_DIR`, default
   `../sysmlv2/OpenSysML` beside this repo) and run with
   `-port 0 -report-address -health-port 0 -host 127.0.0.1` — the logic
-  the CLI's `-api local` runs. One service per test process, shared by
+  the CLI's `--api local` runs. One service per test process, shared by
   its tests;
-  every load and every run takes its `-api` from it. Nothing to obtain →
+  every load and every run takes its `--api` from it. Nothing to obtain →
   the test **skips**, and the skip names the reason, so a CI run without
   a service is visible, not silent.
 - The suite is slower over the wire: each test process builds the service
@@ -1080,7 +1080,7 @@ What the suite is:
   records and files written.
 - `docs/example/` is generated output, committed for the README. After a
   change that alters rendered pages (templates, CSS, macros, the model),
-  regenerate it: `bin/sysml-publish -api local -model model -out docs/example`.
+  regenerate it: `bin/sysml-publish --api local --model model --out docs/example`.
 - The user's `model/` is not a test input by itself, but `tree_test`'s
   `load_uav` loads it (the fixture it replaced, `testdata/uav`, never
   existed) — so a broken `model/` shows up in the tree tests.
@@ -1353,7 +1353,7 @@ not a unit.
 structured record — `level`, `msg`, keyword pairs (slog's record shape,
 `log.rb`). The CLI writes text by default (no timestamps: a person
 watching the run does not need them) or JSON with a UTC `time`
-(`-log-format json`; `-v` adds the DEBUG records, each stage and page
+(`--log-format json`; `-v` adds the DEBUG records, each stage and page
 with its `duration`). A package never logs an error — it raises, and
 `run` logs it exactly once: a model error is one `model error` record
 per diagnostic (ER-2), a failing macro is a `MacroWarning` line in the
@@ -1397,7 +1397,7 @@ slow-call `duration` records — proportionate spans, no OpenTelemetry,
 whose setup would outgrow a run that lasts seconds; **profiles** are a
 troubleshooting tool (`stackprof`, `rbspy` against a slow render), never
 an always-on signal; **RUM, dashboards and alerting are non-goals** —
-the site is static output, and a consumer of `-log-format json` builds
+the site is static output, and a consumer of `--log-format json` builds
 whatever alerting it needs on top. The cardinality rule carries over
 intact: a record's fields are bounded values, never a per-item
 identifier beyond `element` and `location`.

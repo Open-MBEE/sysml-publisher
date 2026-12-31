@@ -40,7 +40,7 @@ module SysmlPublisher
     # the files' paths, the diagnostics, and the read caches.
     def load
       if @api.empty?
-        raise Error, "no SysML service address: give -api ADDR (or [source] api) of a sysml-grpc service"
+        raise Error, "no SysML service address: give --api ADDR (or [source] api) of a sysml-grpc service"
       end
       files = self.class.model_files(@dir)
 

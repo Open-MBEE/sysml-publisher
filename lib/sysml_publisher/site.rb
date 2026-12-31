@@ -28,7 +28,7 @@ module SysmlPublisher
     # Options are the site's settings from the config file: the title
     # (CFG-4) and the URL the site is published under (CFG-5), both
     # optional. page is the one node whose page a single-page run
-    # generates (CLI-13), the -page flag's qualified name resolved by the
+    # generates (CLI-13), the --page flag's qualified name resolved by the
     # CLI against the tree; nil generates every page.
     Options = Data.define(:title, :base_url, :page) do
       def self.empty
@@ -73,7 +73,7 @@ module SysmlPublisher
       # contents and writing there, preserving the folder inode and the
       # operator's permissions on it. merge (a single-page run, CLI-13)
       # clears nothing: the run adds its page to the folder a previous
-      # run wrote, so a full site can be built by -page runs one after
+      # run wrote, so a full site can be built by --page runs one after
       # another.
       def write(dir, merge: false)
         abs = File.expand_path(dir)
@@ -228,7 +228,7 @@ module SysmlPublisher
     # title (CFG-4) and base URL (CFG-5). A single-page run (CLI-13)
     # writes only the landing and o.page — the links to the pages not
     # written stand, though they are broken — and the site's folder
-    # skeleton, so iterating -page runs fills the site in; the sidebar
+    # skeleton, so iterating --page runs fills the site in; the sidebar
     # shows the elements' names, the knob locked to them (SB-12).
     def layout(res, o)
       only = o.page

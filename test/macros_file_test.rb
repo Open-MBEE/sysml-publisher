@@ -1,7 +1,7 @@
 # Copyright 2026 Petr Mukhachev
 # SPDX-License-Identifier: Apache-2.0
 
-# The user's macros file (CLI-10, CFG-7, MC-35): -macros loads a Ruby file
+# The user's macros file (CLI-10, CFG-7, MC-35): --macros loads a Ruby file
 # whose macros render on the pages like the sysml-* ones, and whose
 # problems are reported, not hidden.
 require_relative "test_helper"
@@ -30,7 +30,7 @@ module SysmlPublisher
     def run_with_macros(content)
       file = File.join(@dir, "macros.rb")
       File.write(file, content) unless content.nil?
-      cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out, "-macros", file])
+      cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out, "--macros", file])
     end
 
     # CLI-10, MC-35: a macro of the user's own renders on the page, with
@@ -110,15 +110,15 @@ module SysmlPublisher
     end
 
     # CLI-10: the file must exist; a missing one is a usage error (exit
-    # 2), like -config's file.
+    # 2), like --config's file.
     def test_a_missing_macros_file_is_a_usage_error
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out,
-                           "-macros", File.join(@dir, "noSuch.rb")])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out,
+                           "--macros", File.join(@dir, "noSuch.rb")])
       assert_equal CLI::ExitUsage, code
       assert_match(/the macros file .*noSuch\.rb does not exist \(CLI-10\)/, log)
     end
 
-    # CLI-10: several -macros files load in the order given, each with
+    # CLI-10: several --macros files load in the order given, each with
     # the same registry, so the second sees the first's macros too.
     def test_several_macros_files_load_in_order
       File.write(File.join(@dir, "m.sysml"),
@@ -127,8 +127,8 @@ module SysmlPublisher
       second = File.join(@dir, "two.rb")
       File.write(first, 'inline("my-mass") { |_c| Macros.escape("one") }')
       File.write(second, 'inline("my-other") { |c| Macros.escape("two: #{c.evaluate("mass")}") }')
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out,
-                           "-macros", first, "-macros", second])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out,
+                           "--macros", first, "--macros", second])
       assert_equal CLI::ExitOK, code, log
       page = File.read(File.join(@out, "M", "pd", "index.html"))
       assert_includes page, "mass: one"
@@ -140,16 +140,16 @@ module SysmlPublisher
     def test_a_missing_macros_file_among_several_is_a_usage_error
       first = File.join(@dir, "one.rb")
       File.write(first, 'inline("my-mass") { |_c| Macros.escape("one") }')
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out,
-                           "-macros", first, "-macros", File.join(@dir, "noSuch.rb")])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out,
+                           "--macros", first, "--macros", File.join(@dir, "noSuch.rb")])
       assert_equal CLI::ExitUsage, code
       assert_match(/the macros file .*noSuch\.rb does not exist \(CLI-10\)/, log)
     end
 
     # CFG-7: the config file may name the macros files — a string or an
-    # array of them — loaded in the order written, read as -macros names
+    # array of them — loaded in the order written, read as --macros names
     # theirs (CFG-3: the flags win, cli_test pins that). The config file
-    # this run reads is the one -config names.
+    # this run reads is the one --config names.
     def test_the_config_file_may_name_the_macros_files
       File.write(File.join(@dir, "m.sysml"),
                  MODEL.sub("mass: my-mass:[]", "mass: my-mass:[] other: my-other:[]"))
@@ -159,7 +159,7 @@ module SysmlPublisher
       File.write(two, 'inline("my-other") { |_c| Macros.escape("two") }')
       config = File.join(@dir, "cfg.toml")
       File.write(config, "[macros]\nfile = [\"#{one}\", \"#{two}\"]\n")
-      code, log = cli_log(["-api", Servicetest.api, "-model", @dir, "-out", @out, "-config", config])
+      code, log = cli_log(["--api", Servicetest.api, "--model", @dir, "--out", @out, "--config", config])
       assert_equal CLI::ExitOK, code, log
       page = File.read(File.join(@out, "M", "pd", "index.html"))
       assert_includes page, "mass: one"

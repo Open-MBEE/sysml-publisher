@@ -12,7 +12,7 @@ module SysmlPublisher
     # The TOML reader lives beside this file and is required here, so a
     # run that never reads a config never loads it.
     require_relative "toml"
-    DefaultConfigFile = "sysml-publish.toml" # read when -config is not given; may be absent (CFG-1)
+    DefaultConfigFile = "sysml-publish.toml" # read when --config is not given; may be absent (CFG-1)
 
     # allowed keys of the config file, by section (CFG-2).
     AllowedKeys = { "source" => %w[dir api], "site" => %w[dir title baseURL],
@@ -30,7 +30,7 @@ module SysmlPublisher
       @macros_files = []
     end
 
-    # Config reads the TOML config file at path. An explicit path (-config)
+    # Config reads the TOML config file at path. An explicit path (--config)
     # must exist (must_exist); the default file may be absent, which is no
     # config at all. Paths in the file are relative to the working
     # directory, like the flags' values are.

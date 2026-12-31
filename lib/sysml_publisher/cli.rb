@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
+require "optparse"
 require "uri"
 require_relative "version"
 
@@ -43,10 +44,10 @@ module SysmlPublisher
       trap("TERM") { raise Interrupt }
       settings = precedence(opts, given, Config.load(config_path(opts), must_exist: given[:config]))
       if settings[:api].empty?
-        raise UsageError, "no SysML service address (CLI-9): start a sysml-grpc service and name it with -api ADDR, or [source] api in #{Config::DefaultConfigFile}"
+        raise UsageError, "no SysML service address (CLI-9): start a sysml-grpc service and name it with --api ADDR, or [source] api in #{Config::DefaultConfigFile}"
       end
       # The macros files, when named, must exist: a usage error, like
-      # -config's file must (CLI-10).
+      # --config's file must (CLI-10).
       settings[:macros].each do |file|
         raise UsageError, "the macros file #{file} does not exist (CLI-10)" unless File.file?(file)
       end
@@ -61,7 +62,7 @@ module SysmlPublisher
         api = address
       end
 
-      # Live preview or a one-shot publish. -serve publishes through the
+      # Live preview or a one-shot publish. --serve publishes through the
       # same stages, serves what was written, and republishes on change
       # (CLI-11); its first publish failing fails the run like any
       # publish run does.
@@ -107,100 +108,77 @@ module SysmlPublisher
 
     private
 
-    # parse reads the flags, in the Go flag package's shape: single-dash
-    # long names (-api, -model, ...), a value-taking flag takes the next
-    # argument or the text up to the first space in its own (-api=x),
-    # -v is boolean. Each flag that accepts a value records itself in
-    # given as it parses, so precedence never has to infer "was this flag
-    # given" from its value. -h prints the usage and is no error.
+    # parse reads the flags, optparse carrying the grammar: long names
+    # double-dashed (--api, --log-format, ...), a value-taking flag takes
+    # the next argument or the = form (--api=x), -v is boolean, --macros
+    # may repeat. Each flag records itself in given as it parses, so
+    # precedence never has to infer "was this flag given" from its value.
+    # -h prints the usage and is no error; anything optparse rejects is
+    # the command's own usage error, in its own words.
     def parse(argv)
       opts = { api: "", model: "./model", out: "./site", config: nil,
                verbose: false, log_format: "text", dot: "dot", drawio: "drawio", macros: [],
                serve: nil, page: nil }
       given = {}
-      value_flags = {
-        api: ->(v) { opts[:api] = v; given[:api] = true },
-        model: ->(v) { opts[:model] = v; given[:model] = true },
-        out: ->(v) { opts[:out] = v; given[:out] = true },
-        config: ->(v) { opts[:config] = v; given[:config] = true },
-        log_format: ->(v) { opts[:log_format] = v; given[:log_format] = true },
-        dot: ->(v) { opts[:dot] = v; given[:dot] = true },
-        drawio: ->(v) { opts[:drawio] = v; given[:drawio] = true },
-        macros: ->(v) { opts[:macros] << v; given[:macros] = true },
-        serve: ->(v) { opts[:serve] = serve_port(v); given[:serve] = true },
-        page: ->(v) { opts[:page] = v; given[:page] = true }
-      }
-      i = 0
-      while i < argv.length
-        arg = argv[i]
-        if arg == "-h" || arg == "-help"
-          @stderr.puts usage
-          exit(ExitOK)
-        elsif arg == "-version"
-          @stdout.puts "sysml-publish #{VERSION}"
-          exit(ExitOK)
-        elsif arg == "-v"
-          opts[:verbose] = true
-          given[:verbose] = true
-        # A flag's name is its long name with the hyphens the written
-        # form has (-log-format) turned into the underscores its key
-        # carries (log_format); the = form stops the name at =.
-        elsif arg.start_with?("-") && !arg.start_with?("--")
-          name = arg[1..].split("=", 2).first.tr("-", "_").to_sym
-          unless value_flags.key?(name)
-            raise UsageError, "unknown flag #{arg}"
-          end
-          if (eq = arg.index("="))
-            value_flags[name].call(arg[(eq + 1)..])
-          elsif i + 1 >= argv.length
-            raise UsageError, "flag #{arg} needs a value"
-          else
-            i += 1
-            value_flags[name].call(argv[i])
-          end
-        elsif arg.start_with?("-")
-          raise UsageError, "unknown flag #{arg}"
-        else
-          raise UsageError, "unexpected argument #{arg.inspect}"
-        end
-        i += 1
+      parser = OptionParser.new do |o|
+        o.on("--api ADDR") { |v| opts[:api] = v; given[:api] = true }
+        o.on("--model DIR") { |v| opts[:model] = v; given[:model] = true }
+        o.on("--out DIR") { |v| opts[:out] = v; given[:out] = true }
+        o.on("--config FILE") { |v| opts[:config] = v; given[:config] = true }
+        o.on("--log-format F") { |v| opts[:log_format] = v; given[:log_format] = true }
+        o.on("--dot CMD") { |v| opts[:dot] = v; given[:dot] = true }
+        o.on("--drawio CMD") { |v| opts[:drawio] = v; given[:drawio] = true }
+        o.on("--macros FILE") { |v| opts[:macros] << v; given[:macros] = true }
+        o.on("--serve PORT") { |v| opts[:serve] = serve_port(v); given[:serve] = true }
+        o.on("--page QN") { |v| opts[:page] = v; given[:page] = true }
+        o.on("-v") { opts[:verbose] = true; given[:verbose] = true }
+        o.on("-h", "--help") { @stderr.puts usage; exit(ExitOK) }
+        o.on("--version") { @stdout.puts "sysml-publish #{VERSION}"; exit(ExitOK) }
       end
+      begin
+        rest = parser.parse!(argv)
+      rescue OptionParser::InvalidOption => e
+        raise UsageError, "unknown flag #{e.args.first}"
+      rescue OptionParser::MissingArgument => e
+        raise UsageError, "flag #{e.args.first} needs a value"
+      end
+      raise UsageError, "unexpected argument #{rest.first.inspect}" unless rest.empty?
       [opts, given]
     end
 
-    # serve_port reads the -serve flag's port: an integer between 1 and
+    # serve_port reads the --serve flag's port: an integer between 1 and
     # 65535, or a usage error (CLI-11). 0 is refused: the flag names the
     # port the preview is reached on, not one the kernel may choose.
     def serve_port(v)
       p = Integer(v, exception: false)
       return p if p && p.between?(1, 65_535)
 
-      raise UsageError, "-serve needs a port between 1 and 65535, not #{v.inspect} (CLI-11)"
+      raise UsageError, "--serve needs a port between 1 and 65535, not #{v.inspect} (CLI-11)"
     end
 
     # usage is the -h text and the flag list.
     def usage
       <<~USAGE
-        Usage: sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-macros FILE]... [-version]
+        Usage: sysml-publish --api ADDR [--config FILE] [--model DIR] [--out DIR] [--serve PORT] [--page QN] [-v] [--log-format text|json] [--dot CMD] [--drawio CMD] [--macros FILE]... [--version]
 
         Builds a static HTML page tree from the AsciiDoc textual representations of a SysML v2 model, parsed by a sysml-grpc service.
 
-          -api ADDR    address of the SysML v2 service (sysml-grpc) that parses the model and answers the reads (CLI-9); for example localhost:50051, or local to start one for this run and stop it after
-          -model DIR   folder holding the SysML model files (*.sysml, *.kerml), searched recursively
-          -out DIR     folder to write the pages to; replaced on every run
-          -serve PORT  live preview (CLI-11): publish once, serve the site folder on PORT with a small HTTP server, and republish whenever the model's files change; a republish that fails keeps the published site; the server stops on Ctrl-C
-          -page QN     generate only the page of the element this qualified name names (CLI-13): the landing page, the site's folder structure and the sidebar are written as usual, the pages not — so a full site can be built by running -page over the qualified names one after another; the sidebar shows the elements' names, the knob locked to them (SB-12)
-          -config FILE configuration file (TOML); #{Config::DefaultConfigFile} in the working directory when unset (CFG-1)
-          -macros FILE a Ruby file of macros of your own (CLI-10), evaluated with the macros' registry as its context; may be given several times, each file loading after the one before
-          -v           also log debug records: the duration of every stage and page
-          -log-format  format of the log on stderr: text or json
-          -dot CMD     Graphviz's dot command, which lays out a sysml-view whose renderer is dot (the default)
-          -drawio CMD  draw.io's export command, which draws a sysml-view whose renderer is drawio as an image; without it the rendering is the source
-          -version     print the version (the extension's package.json carries the same one) and exit
+          --api ADDR    address of the SysML v2 service (sysml-grpc) that parses the model and answers the reads (CLI-9); for example localhost:50051, or local to start one for this run and stop it after
+          --model DIR   folder holding the SysML model files (*.sysml, *.kerml), searched recursively
+          --out DIR     folder to write the pages to; replaced on every run
+          --serve PORT  live preview (CLI-11): publish once, serve the site folder on PORT with a small HTTP server, and republish whenever the model's files change; a republish that fails keeps the published site; the server stops on Ctrl-C
+          --page QN     generate only the page of the element this qualified name names (CLI-13): the landing page, the site's folder structure and the sidebar are written as usual, the pages not — so a full site can be built by running --page over the qualified names one after another; the sidebar shows the elements' names, the knob locked to them (SB-12)
+          --config FILE configuration file (TOML); #{Config::DefaultConfigFile} in the working directory when unset (CFG-1)
+          --macros FILE a Ruby file of macros of your own (CLI-10), evaluated with the macros' registry as its context; may be given several times, each file loading after the one before
+          -v            also log debug records: the duration of every stage and page
+          --log-format  format of the log on stderr: text or json
+          --dot CMD     Graphviz's dot command, which lays out a sysml-view whose renderer is dot (the default)
+          --drawio CMD  draw.io's export command, which draws a sysml-view whose renderer is drawio as an image; without it the rendering is the source
+          --version     print the version (the extension's package.json carries the same one) and exit
       USAGE
     end
 
-    # config_path is the config file this run reads: the -config path, or
+    # config_path is the config file this run reads: the --config path, or
     # the default name in the working directory (CFG-1).
     def config_path(opts)
       opts[:config] || Config::DefaultConfigFile
@@ -211,7 +189,7 @@ module SysmlPublisher
     # the flag's default (CFG-3). The answers are the run's settings; the
     # base URL must be absolute when the file set it (CFG-5), which
     # Config.load has checked. The macros setting is the list of Ruby
-    # files (CLI-10): the -macros flags' files when any was given, else
+    # files (CLI-10): the --macros flags' files when any was given, else
     # the config file's list, else none.
     def precedence(opts, given, cfg)
       macros =
@@ -253,7 +231,7 @@ module SysmlPublisher
       when "json"
         Log.new(@stderr, level:, formatter: Formatters::Json)
       else
-        raise UsageError, "unknown -log-format #{format.inspect}: want text or json"
+        raise UsageError, "unknown --log-format #{format.inspect}: want text or json"
       end
     end
 
@@ -265,7 +243,7 @@ module SysmlPublisher
     # model is parsed by the SysML service at api (DS-1, CLI-9), dot_cmd
     # lays out the diagrams sysml-view shows and drawio_cmd exports its
     # drawio ones (views), and site_opts carry the config file's site
-    # title and base URL (CFG-4, CFG-5). page_qn is the -page flag's
+    # title and base URL (CFG-4, CFG-5). page_qn is the --page flag's
     # qualified name (CLI-13), resolved here where the tree is built.
     def publish(model_dir, api, out_dir, dot_cmd, site_opts, macros = [], drawio_cmd: "drawio",
                 page: nil)
@@ -288,7 +266,7 @@ module SysmlPublisher
         @logger.warn("no element has an AsciiDoc representation; writing the landing page only")
       end
 
-      # -page (CLI-13): the one page this run generates, resolved against
+      # --page (CLI-13): the one page this run generates, resolved against
       # the tree. An unknown qualified name is a usage error; an element
       # with a page but no AsciiDoc representation — an empty ancestor
       # page (PG-6) — has no page to generate: the run warns and writes
@@ -296,7 +274,7 @@ module SysmlPublisher
       only = nil
       if page
         only = t.pages.find { |n| n.qualified_name == page }
-        raise UsageError, "-page #{page}: no element of the model has this qualified name" unless only
+        raise UsageError, "--page #{page}: no element of the model has this qualified name" unless only
 
         unless only.documented?
           @logger.warn("no page generated", element: page,
