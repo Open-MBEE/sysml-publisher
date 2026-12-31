@@ -2,7 +2,7 @@
   "name": "sysml-publisher",
   "displayName": "SysML Publisher",
   "description": "Live preview of the sysml-publish site of a SysML v2 model",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "Apache-2.0",
   "publisher": "sysml-publisher",
   "repository": {
