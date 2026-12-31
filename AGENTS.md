@@ -1142,17 +1142,21 @@ PR titled "bump the assets group"):
    vendored ones, and the script refuses a copy whose banner does not
    name the manifest's version.
 3. Push; the checks go green; merge.
-4. Two questions ride along, neither settled by the merge itself:
-   - The site's output changed (a widget's or figure renderer's bytes
-     are in every site) — regenerate `docs/example` when the golden
-     sites' diff says so (§8).
-   - The `external-updates` checker's **mermaid row asks a different
-     question**: the vendored mermaid against the pinned OpenSysML
-     build's toolchain lock, not against npm's latest. A Dependabot
-     merge does not close it — the two can disagree, npm's latest
-     ahead of what the service's toolchain locks — and which way to
-     move (re-vendor down, or hold) is the issue's deliberate step,
-     like the service pin.
+4. One question rides along, not settled by the merge itself: the
+   site's output changed (a widget's bytes are in every site) —
+   regenerate `docs/example` when the golden sites' diff says so (§8).
+
+**mermaid is not Dependabot's to bump** — it is ignored in the root
+npm ecosystem, and its updates are looked for in the OpenSysML repo:
+the version of record is the one OpenSysML's own toolchain locks
+(`scripts/mermaid/package-lock.json` at the service pin — the CLI pin
+resolves the library transitively), because the site renders what the
+pinned service writes. The `external-updates` workflow compares the
+manifest's mermaid against that lock each Tuesday; when its issue
+reports a mismatch, the update is deliberate: set `package.json`'s
+mermaid to the lock's version, run `make update-assets`, merge.
+Dependabot's PRs never carry mermaid — wunderbaum keeps the full
+recipe above.
 
 The renderer tool versions the pinned OpenSysML build records (the
 Graphviz its goldens are drawn with, the mermaid its toolchain locks,

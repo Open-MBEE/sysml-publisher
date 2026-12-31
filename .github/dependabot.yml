@@ -22,11 +22,16 @@ updates:
         patterns:
           - "*"
 
-  # The site's vendored browser assets (wunderbaum, mermaid): their
-  # versions of record are the root package.json, beside the files'
-  # licences. A bump is not merged until the files are re-vendored to
-  # match — test/assets_test.rb fails the PR until then, and
-  # scripts/update-assets does the re-vendoring.
+  # The site's vendored browser assets: wunderbaum's versions of
+  # record is the root package.json, beside the file's licence. A bump
+  # is not merged until the files are re-vendored to match —
+  # test/assets_test.rb fails the PR until then, and
+  # scripts/update-assets does the re-vendoring. mermaid is ignored:
+  # its version of record is the one OpenSysML's toolchain locks (the
+  # site renders what the pinned service writes), so npm's latest is
+  # not its source of truth — the external-updates issue carries that
+  # divergence, and the update is a deliberate act against the lock's
+  # version.
   - package-ecosystem: npm
     reviewers:
       - "rolling-robot"
@@ -38,6 +43,8 @@ updates:
       assets:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: mermaid
 
   # The extension's npm packages: one PR for everything, dev and
   # production together — each gated by npm run test over the real
