@@ -164,6 +164,11 @@
   well (ER-4). The =site published= record shall carry the page's
   qualified name, and the sidebar shall show the elements' names, the
   knob locked to them (SB-12).
+- CLI-14 :: The command shall print its version when given =-version=
+  and exit well, without touching the model or the site. The version
+  shall be one with the extension's =package.json= — the two are the
+  product's one version, held in two places and pinned together by a
+  test, as the vendored assets' manifest and files are.
 
 * Configuration
 - CFG-1 :: The tool shall read an optional configuration file in TOML

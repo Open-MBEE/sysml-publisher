@@ -36,6 +36,16 @@ module SysmlPublisher
       assert_match(/Usage: sysml-publish -api ADDR/, out)
     end
 
+    def test_version_prints_the_version_and_exits_ok
+      # -version writes the tool's version to stdout and exits 0; the
+      # version is one with the extension's package.json — two holders,
+      # one test pinning the pair, so a bump of either is caught here.
+      root = File.expand_path("..", __dir__)
+      out = IO.popen([RbConfig.ruby, "-Ilib", "bin/sysml-publish", "-version"], err: %i[child out], chdir: root) { |io| io.read }
+      extension = JSON.parse(File.read(File.join(root, "editors", "vscode", "package.json")))["version"]
+      assert_equal "sysml-publish #{extension}\n", out
+    end
+
     # CLI-12: the launcher runs from any working directory — it finds
     # the gems it is checked out with by itself, so an editor's preview
     # can run it with the user's workspace as its cwd. -h needs no

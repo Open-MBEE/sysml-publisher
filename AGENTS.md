@@ -27,9 +27,9 @@ that pull data from the model (names, docs, members, metadata tables,
 evaluated attribute values).
 
 ```
-bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD]
+bin/sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-version]
 # -api is required: the address of a sysml-grpc service (CLI-9); defaults:
-# ./model, ./site, dot and drawio from PATH; config file sysml-publish.toml (CFG-1..CFG-7)
+# ./model, ./site, dot and drawio from PATH; config file sysml-publish.toml (CFG-1..CFG-7); -version prints the version (CLI-14)
 ```
 
 ## 2. Building, running, testing

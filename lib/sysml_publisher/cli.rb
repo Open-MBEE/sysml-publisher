@@ -3,6 +3,7 @@
 
 
 require "uri"
+require_relative "version"
 
 module SysmlPublisher
   # CLI is the command's wiring: flags, the config file (CFG-1..CFG-6),
@@ -135,6 +136,9 @@ module SysmlPublisher
         if arg == "-h" || arg == "-help"
           @stderr.puts usage
           exit(ExitOK)
+        elsif arg == "-version"
+          @stdout.puts "sysml-publish #{VERSION}"
+          exit(ExitOK)
         elsif arg == "-v"
           opts[:verbose] = true
           given[:verbose] = true
@@ -177,7 +181,7 @@ module SysmlPublisher
     # usage is the -h text and the flag list.
     def usage
       <<~USAGE
-        Usage: sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-macros FILE]...
+        Usage: sysml-publish -api ADDR [-config FILE] [-model DIR] [-out DIR] [-serve PORT] [-page QN] [-v] [-log-format text|json] [-dot CMD] [-drawio CMD] [-macros FILE]... [-version]
 
         Builds a static HTML page tree from the AsciiDoc textual representations of a SysML v2 model, parsed by a sysml-grpc service.
 
@@ -192,6 +196,7 @@ module SysmlPublisher
           -log-format  format of the log on stderr: text or json
           -dot CMD     Graphviz's dot command, which lays out a sysml-view whose renderer is dot (the default)
           -drawio CMD  draw.io's export command, which draws a sysml-view whose renderer is drawio as an image; without it the rendering is the source
+          -version     print the version (the extension's package.json carries the same one) and exit
       USAGE
     end
 
