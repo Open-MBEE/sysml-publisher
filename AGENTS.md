@@ -1127,12 +1127,38 @@ since closed):
 `lib/sysml_publisher/assets`): their versions of record is the root
 `package.json`, which Dependabot watches (the root npm ecosystem); a
 bump's PR fails its checks until `scripts/update-assets` re-vendors
-the files — `test/assets_test.rb` pins the pair. The renderer tool
-versions the pinned OpenSysML build records (the Graphviz its goldens
-are drawn with, the mermaid its toolchain locks, the plantuml jar) are
-read by the `external-updates` workflow each Tuesday, which also
-watches the service pin against OpenSysML's develop and main tips and
-rides its findings on one assigned issue.
+the files — `test/assets_test.rb` pins the pair.
+
+**When a Dependabot bump of the vendored assets arrives** (a Tuesday
+PR titled "bump the assets group"):
+
+1. The PR's checks are expected to fail at `test/assets_test.rb` — the
+   manifest says the new version, the vendored files still carry the
+   old one. That is the gate working, not a broken PR.
+2. Check out the PR's branch (Dependabot's branches take maintainer
+   pushes; a branch of one's own works the same) and run
+   `make update-assets`: the registry's tarballs for the manifest's
+   versions are fetched, the dist files and licence replace the
+   vendored ones, and the script refuses a copy whose banner does not
+   name the manifest's version.
+3. Push; the checks go green; merge.
+4. Two questions ride along, neither settled by the merge itself:
+   - The site's output changed (a widget's or figure renderer's bytes
+     are in every site) — regenerate `docs/example` when the golden
+     sites' diff says so (§8).
+   - The `external-updates` checker's **mermaid row asks a different
+     question**: the vendored mermaid against the pinned OpenSysML
+     build's toolchain lock, not against npm's latest. A Dependabot
+     merge does not close it — the two can disagree, npm's latest
+     ahead of what the service's toolchain locks — and which way to
+     move (re-vendor down, or hold) is the issue's deliberate step,
+     like the service pin.
+
+The renderer tool versions the pinned OpenSysML build records (the
+Graphviz its goldens are drawn with, the mermaid its toolchain locks,
+the plantuml jar) are read by the `external-updates` workflow each
+Tuesday, which also watches the service pin against OpenSysML's
+develop and main tips and rides its findings on one assigned issue.
 
 **OpenSysML** (`client.rb` over the generated `grpc/` stubs, dialing
 sysml-grpc; `connect_client.rb` over the same service's Connect surface,
